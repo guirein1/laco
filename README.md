@@ -122,7 +122,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
    - Fotos em S3/MinIO, quando houver mais de um servidor.
    - Acessibilidade, e gênero e orientação mais inclusivos. Feito (primeira rodada; falta testar com leitor de tela de verdade).
    - Métricas que respeitam quem usa (agregadas, sem rastreio individual). Feito: `/api/instancia/numeros` e a tela "Como escolhemos".
-   - Apoio voluntário via Pix, sem vender vantagem.
+   - Apoio voluntário via Pix, sem vender vantagem. Feito: `INSTANCE_PIX_KEY` no `.env` mostra chave e Pix copia e cola em Conta; o app não registra quem apoiou.
 
 ## Privacidade e LGPD
 
