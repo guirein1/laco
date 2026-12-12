@@ -8,7 +8,7 @@ import { config } from '../config.js';
 import { dhash, findPhotoCopies, openReport } from '../moderation.js';
 import { photoUrl, refreshOnboarded } from '../profiles.js';
 import { consentPending, TERMS_VERSION } from '../privacy.js';
-import { ageFrom, fail, roundCoord } from '../util.js';
+import { ageFrom, fail, roundCoord, uuid } from '../util.js';
 
 const GENDERS = ['mulher', 'homem', 'nao_binario'];
 const INTENTS = ['serio', 'casual', 'amizade', 'descobrindo'];
@@ -24,6 +24,7 @@ export default async function profileRoutes(app) {
     const u = req.user;
     const photos = (await db.query('SELECT id, filename, review FROM photos WHERE user_id = $1 ORDER BY position', [u.id])).rows;
     const answers = (await db.query('SELECT question_id, option, important FROM answers WHERE user_id = $1', [u.id])).rows;
+    const notices = (await db.query('SELECT id, kind, body, created_at FROM notices WHERE user_id = $1 AND seen_at IS NULL ORDER BY created_at', [u.id])).rows;
     return {
       id: u.id,
       email: u.email,
@@ -54,7 +55,14 @@ export default async function profileRoutes(app) {
       discreto: u.discreet,
       fotos: photos.map((p) => ({ id: p.id, url: photoUrl(p.filename), em_analise: p.review === 'em_analise' })),
       respostas: answers.map((a) => ({ pergunta_id: a.question_id, opcao: a.option, importante: a.important })),
+      avisos: notices.map((n) => ({ id: n.id, tipo: n.kind, texto: n.body, em: n.created_at })),
     };
+  });
+
+  app.post('/eu/avisos/:id/visto', { preHandler: app.requireUser }, async (req) => {
+    await db.query('UPDATE notices SET seen_at = now() WHERE id = $1 AND user_id = $2 AND seen_at IS NULL',
+      [uuid(req.params.id, 'Aviso'), req.user.id]);
+    return { ok: true };
   });
 
   app.put('/eu/perfil', { preHandler: app.requireUser }, async (req) => {

@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, login, client, person, uploadPhoto, randomPhoto, nudity } from './helpers.js';
+import { outbox } from '../src/mail.js';
 import { pairKey } from '../src/util.js';
 
 let ctx, mod;
@@ -49,6 +50,13 @@ test('foto com nudez fica escondida, entra na fila e pode ser removida; decisão
   await mod.post(`/api/moderacao/denuncias/${caso.id}`, { acao: 'remover_foto', motivo: 'Nudez em foto de perfil.' });
   assert.equal((await nina.get('/api/eu')).json().fotos.length, 1);
   assert.equal((await nina.get(up.url)).statusCode, 404);
+  // quem teve a foto removida recebe aviso no app (com o motivo) e por e-mail
+  const [aviso] = (await nina.get('/api/eu')).json().avisos;
+  assert.equal(aviso.tipo, 'foto_removida');
+  assert.match(aviso.texto, /Nudez em foto de perfil\./);
+  assert.ok(outbox.some((m) => m.to === 'nina@exemplo.com' && /foto sua foi removida/.test(m.subject)));
+  await nina.post(`/api/eu/avisos/${aviso.id}/visto`);
+  assert.deepEqual((await nina.get('/api/eu')).json().avisos, []);
   // segunda decisão no mesmo caso é recusada
   const again = await mod.post(`/api/moderacao/denuncias/${caso.id}`, { acao: 'arquivar', motivo: 'Mudei de ideia.' });
   assert.equal(again.statusCode, 409);

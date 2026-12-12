@@ -28,6 +28,7 @@ async function route() {
     if (me?.perfil_completo && !me.idade_verificada && !['verificacao', 'perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name)
       && !(me.admin && ['moderacao', 'verificacoes'].includes(name))) return go('verificacao');
     updateNav(name);
+    if (me?.avisos?.length) mostrarAviso(me.avisos.shift());
     await view(arg);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) { me = null; return go('entrar'); }
@@ -59,6 +60,7 @@ function onLiveEvent(ev) {
     return;
   }
   if (ev.tipo === 'seguranca') return perguntasPendentes();
+  if (ev.tipo === 'aviso') { mostrarAviso(ev.aviso); return ensureMe(true); }
   if (ev.tipo === 'plano') {
     if (currentView?.name === 'encontro' && currentView.arg === ev.conversa) return route();
     return toast('O plano de encontro mudou. Veja na conversa.');
@@ -68,6 +70,20 @@ function onLiveEvent(ev) {
   if (ev.tipo === 'mensagem') toast('Nova mensagem.');
   if (['conversas', 'curtidas'].includes(currentView?.name)) route();
   if (ev.tipo === 'encerrada' && currentView?.name === 'conversa' && currentView.arg === ev.conversa) route();
+}
+
+// Aviso da moderação (ex.: foto removida). Some depois que a pessoa fecha.
+function mostrarAviso(aviso) {
+  if (document.getElementById(`aviso-${aviso.id}`)) return;
+  const dlg = h('dialog', { id: `aviso-${aviso.id}`, role: 'alertdialog', 'aria-labelledby': `aviso-t-${aviso.id}` },
+    h('form', { method: 'dialog' },
+      h('h2', { id: `aviso-t-${aviso.id}` }, aviso.tipo === 'foto_removida' ? 'Uma foto sua foi removida' : 'Aviso'),
+      h('p', aviso.texto),
+      h('div.acoes', aviso.tipo === 'foto_removida' && h('a.botao.secundario', { href: '#/perfil', onclick: () => dlg.close() }, 'Ver meu perfil'),
+        h('button', { type: 'submit' }, 'Entendi'))));
+  dlg.addEventListener('close', () => { dlg.remove(); api.post(`/eu/avisos/${aviso.id}/visto`).catch(() => {}); });
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 window.addEventListener('hashchange', route);
