@@ -94,3 +94,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 #nav a span { font-size: 1.3rem; line-height: 1.2; }
 #nav a.ativo { color: var(--cor); font-weight: 600; }
 #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--texto); color: var(--fundo); padding: 10px 16px; border-radius: 10px; max-width: 90vw; z-index: 10; }
+.botao.encontro { display: block; margin: 12px 0; }
+button.largo { display: block; width: 100%; margin: 8px 0; }
+.publico { text-align: center; }
+.publico .estado { font-size: 1.3rem; font-weight: 700; margin: 8px 0; }
+.publico .estado.alerta-forte { color: #fff; background: var(--perigo); border-radius: var(--raio); padding: 14px; }
+.publico .estado.ok { color: #1f7a3a; }

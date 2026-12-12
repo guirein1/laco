@@ -17,6 +17,7 @@ import safetyRoutes from './routes/safety.js';
 import accountRoutes from './routes/account.js';
 import adminRoutes from './routes/admin.js';
 import instanceRoutes from './routes/instance.js';
+import encontroRoutes from './routes/encontro.js';
 
 
 
@@ -76,6 +77,7 @@ export async function buildApp({ pool, logger = true } = {}) {
   await app.register(safetyRoutes, { prefix: '/api' });
   await app.register(accountRoutes, { prefix: '/api' });
   await app.register(adminRoutes, { prefix: '/api' });
+  await app.register(encontroRoutes, { prefix: '/api' });
 
   app.get('/saude', async () => ({ ok: true }));
 

@@ -12,7 +12,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 // ---------- roteamento ----------
 const routes = {
   '': home, entrar: entrar, perfil: perfil, hoje: hoje, curtidas: curtidas,
-  conversas: conversas, conversa: conversa, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
+  conversas: conversas, conversa: conversa, encontro: encontro, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
 };
 
 async function route() {
@@ -38,14 +38,14 @@ function go(path) {
 async function ensureMe(force = false) {
   if (me && !force) return me;
   me = await api.get('/eu');
-  if (!stopLive) stopLive = live(onLiveEvent);
+  if (!stopLive) { stopLive = live(onLiveEvent); perguntasPendentes(); }
   return me;
 }
 
 function updateNav(name) {
   const nav = document.getElementById('nav');
   nav.hidden = !me || !me.perfil_completo || me.status === 'suspended';
-  const tab = name === 'conversa' ? 'conversas' : name;
+  const tab = ['conversa', 'encontro'].includes(name) ? 'conversas' : name;
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('ativo', a.dataset.tab === tab);
 }
 
@@ -53,6 +53,11 @@ function onLiveEvent(ev) {
   if (ev.tipo === 'mensagem' && currentView?.name === 'conversa' && currentView.arg === ev.conversa) {
     appendMessage(ev.mensagem);
     return;
+  }
+  if (ev.tipo === 'seguranca') return perguntasPendentes();
+  if (ev.tipo === 'plano') {
+    if (currentView?.name === 'encontro' && currentView.arg === ev.conversa) return route();
+    return toast('O plano de encontro mudou. Veja na conversa.');
   }
   if (ev.tipo === 'match') toast('Vocês se curtiram! A conversa já está aberta.');
   if (ev.tipo === 'curtida') toast('Alguém curtiu você. Veja em Curtidas.');
@@ -319,7 +324,8 @@ async function conversa(id) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
   render(header,
     h('details.card', h('summary', `Ver perfil de ${p.nome}`), profileView(p)),
-    h('p.dica', 'Dica: aqui dentro você pode denunciar e bloquear. Combine o primeiro encontro em lugar público e conte para alguém de confiança aonde vai.'),
+    h('a.botao.secundario.encontro', { href: `#/encontro/${id}` }, '📍 Plano de encontro'),
+    h('p.dica', 'Dica: combine o primeiro encontro em lugar público e use o plano de encontro para contar para alguém de confiança aonde vai.'),
     messagesEl, form,
     h('div.acoes.pequenas',
       h('button.link', { onclick: () => encerrar(id, p) }, 'Encerrar conversa'),
@@ -460,4 +466,174 @@ async function moderacao(status = 'aberta') {
     recursos.map((u) => h('section.card', h('h2', u.nome || u.email), h('p.pequeno', 'Motivo da suspensão: ', u.motivo), h('blockquote', u.recurso),
       h('div.acoes', decide(`/moderacao/recursos/${u.id}`, 'negar', 'Manter suspensão', 'secundario'),
         decide(`/moderacao/recursos/${u.id}`, 'aceitar', 'Reativar conta', '')))));
+}
+
+// ---------- plano de encontro ----------
+
+const quando = (d) => new Date(d).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// valor para <input type="datetime-local"> no fuso do aparelho
+const paraInput = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+const STATUS_PLANO = { proposto: 'Esperando confirmação', confirmado: 'Confirmado', cancelado: 'Cancelado' };
+
+async function encontro(id) {
+  const d = await api.get(`/conversas/${id}/plano`);
+  const header = h('header.topo', h('a', { href: `#/conversa/${id}`, 'aria-label': 'Voltar' }, '←'), h('h1', `Encontro com ${d.com}`));
+  render(header,
+    planoCard(id, d),
+    d.outra_pessoa_compartilhou && h('p.dica', `${d.com} contou o plano para alguém de confiança. Você também pode.`),
+    d.plano && d.plano.status !== 'cancelado' && !d.seguranca && contatoForm(id, d),
+    d.seguranca && segurancaCard(d.seguranca),
+    feedbackCard(id, d));
+}
+
+function planoCard(id, d) {
+  const p = d.plano;
+  const local = h('input', { value: p?.local || '', maxLength: 200, required: true, placeholder: 'Ex.: Café da praça, no centro' });
+  const inicio = h('input', { type: 'datetime-local', required: true, value: p && p.status !== 'cancelado' ? paraInput(p.inicio) : '' });
+  const salvar = h('button', { type: 'submit' }, p ? 'Propor mudança' : 'Propor plano');
+  const form = h('form', { hidden: Boolean(p) && p.status !== 'cancelado' },
+    h('label', 'Onde', local), h('label', 'Quando', inicio),
+    h('p.pequeno', 'Prefira um lugar público e movimentado, e vá e volte por conta própria.'), salvar);
+  form.onsubmit = busy(salvar, async () => {
+    if (!inicio.value) throw new Error('Escolha o dia e o horário.');
+    await api.put(`/conversas/${id}/plano`, { local: local.value, inicio: new Date(inicio.value).toISOString() });
+    toast(`Plano enviado para ${d.com} confirmar.`); route();
+  });
+  if (d.conversa_encerrada && !p) return h('section.card', h('p', 'A conversa foi encerrada.'));
+  const confirmar = p?.posso_confirmar && h('button', 'Confirmar');
+  if (confirmar) confirmar.onclick = busy(confirmar, async () => { await api.post(`/conversas/${id}/plano/confirmar`); toast('Plano confirmado.'); route(); });
+  const cancelar = p && p.status !== 'cancelado' && h('button.secundario', 'Cancelar plano');
+  if (cancelar) cancelar.onclick = busy(cancelar, async () => {
+    if (!window.confirm('Cancelar o plano? Se você compartilhou com alguém, o compartilhamento para também.')) return;
+    await api.post(`/conversas/${id}/plano/cancelar`); route();
+  });
+  return h('section.card', h('h2', 'Onde e quando'),
+    p && h('div',
+      h('p', h('strong', p.local), h('br'), quando(p.inicio)),
+      h('p.pequeno', STATUS_PLANO[p.status], p.status === 'proposto' && (p.proposto_por_mim ? ' (você propôs)' : ` (${d.com} propôs)`)),
+      !d.conversa_encerrada && h('div.acoes', confirmar, p.status !== 'cancelado' && h('button.secundario', { onclick: () => { form.hidden = false; } }, 'Mudar'), cancelar)),
+    !d.conversa_encerrada && form);
+}
+
+function contatoForm(id, d) {
+  const nome = h('input', { maxLength: 60, required: true, placeholder: 'Ex.: Mãe, Júlia' });
+  const email = h('input', { type: 'email', inputMode: 'email', placeholder: 'opcional, para receber o alerta por e-mail' });
+  const volta = h('input', { type: 'datetime-local', required: true, value: paraInput(new Date(d.plano.inicio).getTime() + 3 * 3600e3) });
+  const btn = h('button', { type: 'submit' }, 'Criar link para o contato');
+  const form = h('form.card', h('h2', 'Contar para alguém de confiança'),
+    h('p.pequeno', 'A pessoa recebe um link (não precisa ter conta) com o lugar, o horário e o nome de ', d.com,
+      '. Uma hora depois do início perguntamos se está tudo bem, e no horário de volta se você chegou bem. Sem resposta em 30 minutos, o contato vê um alerta.'),
+    h('label', 'Nome do contato', nome), h('label', 'E-mail do contato', email), h('label', 'Devo estar de volta até', volta),
+    h('p.pequeno', 'O contato vê só isso: seu nome, o nome de ', d.com, ', o lugar e os horários. Tudo é apagado 7 dias depois.'), btn);
+  form.onsubmit = busy(btn, async () => {
+    const r = await api.post(`/conversas/${id}/seguranca`, {
+      contato_nome: nome.value, contato_email: email.value || undefined, volta_ate: new Date(volta.value).toISOString(),
+    });
+    compartilharLink(r.link, d, nome.value);
+  });
+  return form;
+}
+
+function compartilharLink(link, d, contato) {
+  const texto = `Vou a um encontro com ${d.plano ? `${d.com} em ${d.plano.local}, ${quando(d.plano.inicio)}` : d.com}. Se eu não responder no app, este link te avisa: ${link}`;
+  const dlg = h('dialog', h('form', { method: 'dialog' }, h('h2', `Envie o link para ${contato}`),
+    h('p.pequeno', 'Este link aparece só agora. Se perder, gere outro (o antigo para de funcionar).'),
+    h('input', { value: link, readOnly: true, onclick: (e) => e.target.select() }),
+    h('div.acoes',
+      h('a.botao', { href: `https://wa.me/?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener' }, 'Enviar pelo WhatsApp'),
+      navigator.share && h('button.secundario', { type: 'button', onclick: () => navigator.share({ text: texto }).catch(() => {}) }, 'Outro app'),
+      h('button.secundario', { type: 'button', onclick: () => navigator.clipboard?.writeText(link).then(() => toast('Link copiado.')) }, 'Copiar')),
+    h('button.link', { type: 'button', onclick: () => dlg.close() }, 'Pronto')));
+  dlg.addEventListener('close', () => { dlg.remove(); route(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+function responder(s, estado) {
+  return async () => {
+    if (estado === 'ajuda' && !window.confirm(`Avisar ${s.contato} agora que você precisa de ajuda?`)) return;
+    try {
+      await api.post(`/seguranca/${s.id}/checkin`, { estado });
+      toast(estado === 'ajuda' ? `Avisamos ${s.contato}. Se estiver em perigo, ligue 190.` : 'Obrigado por responder.');
+      route();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+function segurancaCard(s) {
+  const situacao = s.chegou_em ? `Você confirmou que chegou bem (${quando(s.chegou_em)}).`
+    : s.alerta_em ? `Avisamos ${s.contato} porque você ${s.alerta}.`
+      : s.tudo_bem_em ? `Você disse que está tudo bem (${quando(s.tudo_bem_em)}).`
+        : `${s.contato} acompanha pelo link. Responda quando perguntarmos.`;
+  const novoLink = h('button.link', 'Gerar novo link');
+  novoLink.onclick = busy(novoLink, async () => {
+    const id = s.conversa;
+    const r = await api.post(`/conversas/${id}/seguranca`, { contato_nome: s.contato, contato_email: s.contato_email || undefined, volta_ate: s.volta_ate });
+    compartilharLink(r.link, r, s.contato);
+  });
+  return h('section.card', { class: s.alerta_em && !s.chegou_em ? 'prioridade' : '' },
+    h('h2', `Compartilhado com ${s.contato}`),
+    h('p.pequeno', `De volta até ${quando(s.volta_ate)}.`),
+    h('p', situacao),
+    !s.chegou_em && h('div.acoes',
+      h('button.secundario', { onclick: responder(s, 'tudo_bem') }, 'Está tudo bem'),
+      h('button', { onclick: responder(s, 'cheguei') }, 'Cheguei bem')),
+    !s.chegou_em && h('button.perigo.largo', { onclick: responder(s, 'ajuda') }, 'Preciso de ajuda'),
+    h('div.acoes.pequenas',
+      s.conversa && !s.chegou_em && novoLink,
+      h('button.link', { onclick: async () => {
+        if (!window.confirm(`Parar de compartilhar com ${s.contato}? O link para de funcionar.`)) return;
+        await api.del(`/seguranca/${s.id}`); route();
+      } }, 'Parar de compartilhar')));
+}
+
+function feedbackCard(id, d) {
+  const f = d.feedback;
+  if (f.se_encontraram) return h('section.card', h('p.destaque', 'Vocês dois disseram que se encontraram. Que bom!'));
+  if (!f.pode_responder) return null;
+  if (f.minha_resposta) return h('section.card', h('p.pequeno', 'Obrigado por responder como foi.'));
+  const opcoes = { sim: 'Sim, nos encontramos', nao_apareceu: `${d.com} não apareceu`, desmarcamos: 'Desmarcamos' };
+  const seguroBox = h('fieldset', { hidden: true }, h('legend', 'Você se sentiu em segurança?'),
+    radios('seguro', { sim: 'Sim', nao: 'Não' }, null));
+  for (const i of seguroBox.querySelectorAll('input')) i.required = false;
+  const detalhes = h('label', { hidden: true }, 'Quer contar o que aconteceu? Vai só para a moderação, sem seu nome aparecer para a pessoa.',
+    h('textarea', { rows: 3, maxLength: 2000 }));
+  const btn = h('button', { type: 'submit' }, 'Enviar');
+  const form = h('form.card', h('h2', 'Vocês se encontraram?'), radios('encontro', opcoes, null), seguroBox, detalhes, btn);
+  form.onchange = () => {
+    const val = (n) => form.querySelector(`input[name=${n}]:checked`)?.value;
+    seguroBox.hidden = val('encontro') !== 'sim';
+    detalhes.hidden = seguroBox.hidden || val('seguro') !== 'nao';
+    for (const i of seguroBox.querySelectorAll('input')) i.required = !seguroBox.hidden;
+  };
+  form.onsubmit = busy(btn, async () => {
+    const val = (n) => form.querySelector(`input[name=${n}]:checked`)?.value;
+    const seguro = val('seguro') ? val('seguro') === 'sim' : undefined;
+    const r = await api.post(`/conversas/${id}/feedback`, {
+      encontro: val('encontro'), seguro, detalhes: detalhes.querySelector('textarea').value || undefined,
+    });
+    toast(r.denuncia ? 'Enviamos para a moderação. Você pode bloquear a pessoa na conversa.' : 'Obrigado por responder.');
+    route();
+  });
+  return form;
+}
+
+// Pergunta "tudo bem?" ou "chegou bem?" assim que o app abre ou recebe o aviso
+let perguntaAberta = false;
+async function perguntasPendentes() {
+  if (perguntaAberta) return;
+  const ativas = await api.get('/seguranca/ativas').catch(() => []);
+  const s = ativas.find((x) => x.pergunta);
+  if (!s) return;
+  perguntaAberta = true;
+  const titulo = s.pergunta === 'chegou_bem' ? 'Chegou bem?' : `Tudo bem no encontro com ${s.com}?`;
+  const dlg = h('dialog', h('form', { method: 'dialog' }, h('h2', titulo),
+    h('p.pequeno', `Se não responder em 30 minutos, avisamos ${s.contato}.`),
+    h('div.acoes',
+      h('button', { type: 'button', onclick: async () => { dlg.close(); await responder(s, s.pergunta === 'chegou_bem' ? 'cheguei' : 'tudo_bem')(); } },
+        s.pergunta === 'chegou_bem' ? 'Cheguei bem' : 'Está tudo bem')),
+    h('button.perigo.largo', { type: 'button', onclick: async () => { dlg.close(); await responder(s, 'ajuda')(); } }, 'Preciso de ajuda')));
+  dlg.addEventListener('close', () => { dlg.remove(); perguntaAberta = false; });
+  document.body.append(dlg);
+  dlg.showModal();
 }

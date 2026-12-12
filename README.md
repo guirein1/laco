@@ -43,6 +43,7 @@ Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`.
 | Conversas | No máximo 5 ativas. Encerrar com despedida pronta libera espaço e apaga a conversa dos dois lados. Tempo real por WebSocket. |
 | Alerta de golpe | Aviso para quem recebe quando a mensagem fala de Pix, dinheiro, investimento, link ou pede para ir para o WhatsApp. Não bloqueia nada. |
 | Segurança | Denúncia em dois toques com as mensagens anexadas, bloqueio, fotos só para quem está logado e não foi bloqueado. |
+| Plano de encontro | Local e horário combinados dentro da conversa (um propõe, o outro confirma). Link para um contato de confiança abrir sem conta (pronto para mandar pelo WhatsApp), check-in uma hora depois do início e no horário de volta, alerta ao contato se não houver resposta em 30 minutos e botão "preciso de ajuda". Depois, "nos encontramos?": os dois dizendo sim aparece na conversa; insegurança vira denúncia e furos repetidos vão para a moderação. Prazos em `/api/instancia/encontro`. |
 | Moderação | Fila com prioridade para golpe, violência e menor de idade. Toda decisão exige motivo, que a pessoa vê. Recurso analisado depois. |
 | Seus dados | Pausar, modo discreto (só aparece para quem você curtiu), baixar tudo em JSON e apagar a conta em um passo. |
 | Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
@@ -93,7 +94,7 @@ Ficou de fora de propósito, para a próxima fase:
 
 - **Verificação de idade e rosto.** O cadastro aceita a data de nascimento declarada. O ECA Digital exige verificação de verdade, então **isso precisa entrar antes de qualquer lançamento público**.
 - **Criptografia ponta a ponta no chat.** Hoje as mensagens ficam no servidor, protegidas só pelo HTTPS. O plano é usar um protocolo padrão (MLS ou Signal).
-- **Plano de encontro** (compartilhar com contato de confiança e check-in) e **feedback pós-encontro**.
+- **Alerta ao contato por SMS ou WhatsApp.** Hoje o alerta vai por e-mail (se o contato informar um) e aparece na página do link. Mandar mensagem direto exige um provedor pago.
 - **Login por SMS**, notificações push e app nativo Android.
 - **Pareamento global estilo Gale-Shapley.** O MVP ranqueia por pessoa, com os dois lados filtrando um ao outro.
 - Fotos em armazenamento S3/MinIO, para rodar mais de um servidor.
