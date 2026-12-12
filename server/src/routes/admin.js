@@ -10,7 +10,7 @@ import { REPORT_REASONS } from './safety.js';
 
 const STATUSES = ['aberta', 'arquivada', 'suspensao', 'conteudo_removido'];
 // ação -> status final da denúncia
-const ACTIONS = { arquivar: 'arquivada', remover_foto: 'conteudo_removido', suspender: 'suspensao' };
+export const ACTIONS = { arquivar: 'arquivada', remover_foto: 'conteudo_removido', suspender: 'suspensao' };
 const PRIORITY_NAMES = { 1: 'Urgente', 2: 'Alta', 3: 'Normal' };
 
 export default async function adminRoutes(app) {
@@ -61,32 +61,7 @@ export default async function adminRoutes(app) {
     const { rows: [r] } = await db.query('SELECT * FROM reports WHERE id = $1', [id]);
     if (!r) fail(404, 'Denúncia não encontrada.');
     if (action === 'remover_foto' && !r.photo_id) fail(400, 'Esta denúncia não tem foto.');
-    // Só a primeira decisão vale: duas pessoas da moderação não decidem o mesmo caso.
-    const upd = await db.query(
-      `UPDATE reports SET status = $2, resolution = $3, resolved_by = $4, resolved_at = now() WHERE id = $1 AND status = 'aberta'`,
-      [id, ACTIONS[action], reason, req.user.id]);
-    if (!upd.rowCount) fail(409, 'Esta denúncia já foi decidida.');
-
-    if (r.photo_id) {
-      if (action === 'arquivar') await db.query(`UPDATE photos SET review = 'ok' WHERE id = $1`, [r.photo_id]);
-      else {
-        const { rows: [p] } = await db.query('DELETE FROM photos WHERE id = $1 RETURNING filename', [r.photo_id]);
-        if (p) await deletePhoto(p.filename);
-      }
-      if (r.reported_id) await refreshOnboarded(db, r.reported_id);
-      if (action === 'remover_foto' && r.reported_id) await notifyPhotoRemoved(app, r.reported_id, reason);
-    }
-    if (action === 'suspender' && r.reported_id) {
-      await db.query(`UPDATE users SET status = 'suspended', suspended_reason = $2, appeal_text = NULL, appeal_at = NULL WHERE id = $1`,
-        [r.reported_id, reason]);
-      const { rows } = await db.query('SELECT * FROM matches WHERE closed_at IS NULL AND (user_a = $1 OR user_b = $1)', [r.reported_id]);
-      for (const m of rows) await closeMatch(app, m, r.reported_id, null);
-      app.hub.closeUser(r.reported_id);
-    }
-    await logDecision(db, {
-      actor: req.user.id, action: `denuncia_${action}`, target: r.reported_id, report: id, reason,
-      data: { motivo_denuncia: r.reason, origem: r.source, prioridade: r.priority, no_prazo: r.due_at.getTime() >= Date.now() },
-    });
+    if (!(await applyDecision(app, r, action, reason, req.user.id))) fail(409, 'Esta denúncia já foi decidida.');
     return { ok: true };
   });
 
@@ -102,7 +77,7 @@ export default async function adminRoutes(app) {
        ORDER BY l.id DESC LIMIT 200`, [target]);
     return rows.map((l) => ({
       em: l.created_at,
-      quem: l.actor_id ? (l.actor_name || l.actor_email) : 'Sistema',
+      quem: l.actor_id ? (l.actor_name || l.actor_email) : (l.data?.dupla ? 'Dupla checagem' : 'Sistema'),
       acao: l.action,
       pessoa: l.target_id ? { id: l.target_id, nome: l.target_name } : null,
       denuncia: l.report_id,
@@ -128,12 +103,50 @@ export default async function adminRoutes(app) {
     if (!u) fail(404, 'Conta não encontrada.');
     if (action === 'aceitar') {
       await db.query(`UPDATE users SET status = 'active', suspended_reason = NULL, appeal_text = NULL, appeal_at = NULL WHERE id = $1`, [id]);
+      // quem votou pela suspensão revertida errou: conta contra a precisão
+      await db.query(
+        `UPDATE mod_assignments a SET correct = false FROM reports r
+         WHERE a.report_id = r.id AND r.reported_id = $1 AND r.status = 'suspensao' AND a.vote = 'suspender'`, [id]);
     } else {
       await db.query(`UPDATE users SET suspended_reason = suspended_reason || ' | Recurso negado: ' || $2, appeal_text = NULL, appeal_at = NULL WHERE id = $1`, [id, reason]);
     }
     await logDecision(db, { actor: req.user.id, action: `recurso_${action}`, target: id, reason });
     return { ok: true };
   });
+}
+
+// Aplica a decisão sobre uma denúncia (gestor direto ou dupla checagem). false = já estava decidida.
+// actor nulo = decisão da dupla checagem (os votos ficam em data).
+export async function applyDecision(app, r, action, reason, actor, data = {}) {
+  const db = app.db;
+  const id = r.id;
+  // Só a primeira decisão vale: duas pessoas da moderação não decidem o mesmo caso.
+  const upd = await db.query(
+    `UPDATE reports SET status = $2, resolution = $3, resolved_by = $4, resolved_at = now() WHERE id = $1 AND status = 'aberta'`,
+    [id, ACTIONS[action], reason, actor]);
+  if (!upd.rowCount) return false;
+
+  if (r.photo_id) {
+    if (action === 'arquivar') await db.query(`UPDATE photos SET review = 'ok' WHERE id = $1`, [r.photo_id]);
+    else {
+      const { rows: [p] } = await db.query('DELETE FROM photos WHERE id = $1 RETURNING filename', [r.photo_id]);
+      if (p) await deletePhoto(p.filename);
+    }
+    if (r.reported_id) await refreshOnboarded(db, r.reported_id);
+    if (action === 'remover_foto' && r.reported_id) await notifyPhotoRemoved(app, r.reported_id, reason);
+  }
+  if (action === 'suspender' && r.reported_id) {
+    await db.query(`UPDATE users SET status = 'suspended', suspended_reason = $2, appeal_text = NULL, appeal_at = NULL WHERE id = $1`,
+      [r.reported_id, reason]);
+    const { rows } = await db.query('SELECT * FROM matches WHERE closed_at IS NULL AND (user_a = $1 OR user_b = $1)', [r.reported_id]);
+    for (const m of rows) await closeMatch(app, m, r.reported_id, null);
+    app.hub.closeUser(r.reported_id);
+  }
+  await logDecision(db, {
+    actor, action: `denuncia_${action}`, target: r.reported_id, report: id, reason,
+    data: { motivo_denuncia: r.reason, origem: r.source, prioridade: r.priority, no_prazo: r.due_at.getTime() >= Date.now(), ...data },
+  });
+  return true;
 }
 
 // Quem teve a foto removida fica sabendo e vê o motivo: aviso no app, em tempo real e por e-mail.
