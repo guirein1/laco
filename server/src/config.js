@@ -22,14 +22,33 @@ export const config = {
     pass: env.SMTP_PASS || '',
     from: env.SMTP_FROM || 'Laço <nao-responda@laco.local>',
   },
+  // Verificação de idade antes de usar o app (ECA Digital). 'manual' = documento + selfie revisados
+  // pela moderação. 'desligada' só para desenvolvimento ou instância fechada de teste.
+  ageVerification: env.AGE_VERIFICATION === 'desligada' ? 'desligada' : 'manual',
+  // Chave (32 bytes em base64) que cifra as imagens de documento e selfie em disco.
+  ageCheckKey: env.AGE_CHECK_KEY || '',
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   instance: {
     name: env.INSTANCE_NAME || 'Laço (instância local)',
     admin: env.INSTANCE_ADMIN || 'Não informado',
     dataLocation: env.INSTANCE_DATA_LOCATION || 'Servidor próprio da instância',
     rulesUrl: env.INSTANCE_RULES_URL || '',
+    // LGPD: quem decide sobre os dados (controlador) e o canal com o titular (encarregado, art. 41)
+    controller: env.INSTANCE_CONTROLLER || 'Não informado',
+    dpoName: env.INSTANCE_DPO_NAME || 'Não informado',
+    dpoEmail: env.INSTANCE_DPO_EMAIL || '',
     // AGPL: quem usa o serviço pela rede tem direito ao código-fonte da versão que roda aqui
     sourceUrl: env.SOURCE_URL || '',
   },
+  // Conta sem login por tantos dias é apagada (0 = nunca)
+  inactiveAccountDays: int(env.INACTIVE_ACCOUNT_DAYS, 730),
   timezone: env.TZ_INSTANCE || 'America/Sao_Paulo',
+  moderation: {
+    // Detecção de nudez nas fotos, rodando na própria máquina (0 desliga)
+    nudity: env.NUDEZ_DETECCAO !== '0',
+    // Acima deste valor (0 a 1) a foto fica escondida até a moderação olhar
+    nudityThreshold: Number(env.NUDEZ_LIMIAR || 0.8),
+    nudityModel: env.NUDEZ_MODELO || 'onnx-community/nsfw_image_detection-ONNX',
+    modelsDir: env.MODELS_DIR || new URL('../../data/modelos/', import.meta.url).pathname,
+  },
 };
