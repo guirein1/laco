@@ -8,9 +8,10 @@ export const photoUrl = (filename) => `/api/fotos/${filename}`;
 export async function loadCards(db, viewer, ids) {
   if (ids.length === 0) return new Map();
   const { rows: users } = await db.query(
-    `SELECT id, display_name, birthdate, gender, intent, bio, city, lat, lon FROM users WHERE id = ANY($1)`, [ids]);
+    `SELECT id, display_name, birthdate, gender, gender_identity, pronouns, orientation, show_orientation, intent, bio, city, lat, lon
+     FROM users WHERE id = ANY($1)`, [ids]);
   const { rows: photos } = await db.query(
-    `SELECT id, user_id, filename FROM photos WHERE user_id = ANY($1) AND review = 'ok' ORDER BY position`, [ids]);
+    `SELECT id, user_id, filename, description FROM photos WHERE user_id = ANY($1) AND review = 'ok' ORDER BY position`, [ids]);
   const { rows: answers } = await db.query(
     `SELECT a.user_id, a.question_id, a.option, q.text, q.options FROM answers a
      JOIN questions q ON q.id = a.question_id WHERE a.user_id = ANY($1) ORDER BY a.question_id`, [ids]);
@@ -21,6 +22,9 @@ export async function loadCards(db, viewer, ids) {
       nome: u.display_name,
       idade: u.birthdate ? ageFrom(u.birthdate) : null,
       genero: u.gender,
+      identidade_genero: u.gender_identity,
+      pronomes: u.pronouns,
+      orientacao: u.show_orientation ? u.orientation : [],
       intencao: u.intent,
       bio: u.bio,
       cidade: u.city,
@@ -29,7 +33,7 @@ export async function loadCards(db, viewer, ids) {
       respostas: [],
     });
   }
-  for (const p of photos) cards.get(p.user_id)?.fotos.push({ id: p.id, url: photoUrl(p.filename) });
+  for (const p of photos) cards.get(p.user_id)?.fotos.push({ id: p.id, url: photoUrl(p.filename), descricao: p.description });
   for (const a of answers) {
     cards.get(a.user_id)?.respostas.push({ pergunta_id: a.question_id, pergunta: a.text, resposta: a.options[a.option] });
   }

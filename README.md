@@ -46,6 +46,7 @@ Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`.
 | Plano de encontro | Local e horário combinados dentro da conversa (um propõe, o outro confirma). Link para um contato de confiança abrir sem conta (pronto para mandar pelo WhatsApp), check-in uma hora depois do início e no horário de volta, alerta ao contato se não houver resposta em 30 minutos e botão "preciso de ajuda". Depois, "nos encontramos?": os dois dizendo sim aparece na conversa; insegurança vira denúncia e furos repetidos vão para a moderação. Prazos em `/api/instancia/encontro`. |
 | Moderação | Fila com prioridade e prazo (2 h para violência e menor de idade, 12 h para golpe e nudez, 24 h o resto). Detecção automática, rodando na própria máquina e sem API paga: nudez em fotos (modelo aberto, a foto fica escondida até alguém olhar), a mesma foto em outra conta (perfil falso) e o mesmo pedido de dinheiro para 3+ pessoas. A máquina só sinaliza; quem decide é uma pessoa. Toda decisão exige motivo e fica num registro que não se apaga. Quem tem uma foto removida recebe aviso no app e por e-mail, com o motivo. Recurso analisado depois. |
 | Seus dados | Termos e política de privacidade, consentimento separado para dados sensíveis, pausar, modo discreto, baixar tudo em JSON, apagar a conta em um passo e prazos de retenção automáticos. |
+| Gênero e acessibilidade | Além do gênero usado nas sugestões, a pessoa pode dizer com as próprias palavras como se descreve, os pronomes e a orientação (escondida por padrão, nunca muda quem ela vê). Descrição de foto para leitor de tela, foco que acompanha a troca de tela, link "pular para o conteúdo", contorno de foco visível e respeito a "reduzir movimento". |
 | Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
 
 ## O algoritmo
@@ -119,7 +120,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
    - SMS só para verificação, nunca como login principal. O alerta do plano de encontro hoje vai por e-mail; mandar SMS ou WhatsApp ao contato exige um provedor pago.
    - Pareamento global estilo Gale-Shapley, só quando houver escala.
    - Fotos em S3/MinIO, quando houver mais de um servidor.
-   - Acessibilidade, e gênero e orientação mais inclusivos.
+   - Acessibilidade, e gênero e orientação mais inclusivos. Feito (primeira rodada; falta testar com leitor de tela de verdade).
    - Métricas que respeitam quem usa (agregadas, sem rastreio individual).
    - Apoio voluntário via Pix, sem vender vantagem.
 
