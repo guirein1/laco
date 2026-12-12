@@ -24,7 +24,7 @@ Destino sugerido: **Backblaze B2**, com 10 GB grátis.
    RESTIC_PASSWORD=<senha longa, ex.: openssl rand -base64 32>
    ```
    O endpoint aparece na página do bucket (ex.: `s3.us-west-004.backblazeb2.com`).
-4. **Guarde a `RESTIC_PASSWORD` fora do servidor** (gerenciador de senhas). Sem ela, ninguém abre o backup, nem você.
+4. **Guarde a `RESTIC_PASSWORD` e a `AGE_CHECK_KEY` fora do servidor** (gerenciador de senhas). Sem a primeira, ninguém abre o backup, nem você; sem a segunda, as verificações de idade pendentes que estão no backup não abrem.
 
 Alternativas que funcionam igual: Cloudflare R2 (10 GB grátis, endpoint S3) ou qualquer servidor SFTP (`RESTIC_REPOSITORY=sftp:usuario@host:/caminho`).
 
