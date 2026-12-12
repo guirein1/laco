@@ -568,7 +568,7 @@ function suspensa() {
 
 async function algoritmo() {
   const [a, n] = await Promise.all([api.get('/instancia/algoritmo'), api.get('/instancia/numeros')]);
-  const num = (v, suf = '') => (v == null ? `menos de ${n.minimo_para_mostrar}${suf ? ' respostas' : ''}` : `${v}${suf}`);
+  const num = (v, suf = '', base = 'respostas') => (v == null ? `menos de ${n.minimo_para_mostrar}${suf ? ` ${base}` : ''}` : `${v}${suf}`);
   const u = n.ultimos_30_dias;
   const nomes = { compatibilidade: 'Respostas em comum', intencao: 'Mesma intenção', distancia: 'Distância', interesse_mutuo: 'A pessoa já curtiu você', justica: 'Justiça de exposição' };
   render(h('header.topo', h('a', { href: me ? '#/hoje' : '#/entrar', 'aria-label': 'Voltar' }, '←'), h('h1', 'Como escolhemos')),
@@ -588,7 +588,7 @@ async function algoritmo() {
         h('dt', 'Conversas encerradas (30 dias)'), h('dd', num(u.conversas_encerradas)),
         h('dt', 'Encontros que aconteceram'), h('dd', num(u.encontros_que_aconteceram_pct, '%')),
         h('dt', 'Se sentiram seguros no encontro'), h('dd', num(u.se_sentiram_seguros_pct, '%')),
-        h('dt', 'Denúncias decididas no prazo'), h('dd', num(u.denuncias_no_prazo_pct, '%')),
+        h('dt', 'Denúncias decididas no prazo'), h('dd', num(u.denuncias_no_prazo_pct, '%', 'decisões')),
         h('dt', 'Mediana até a decisão'), h('dd', u.horas_ate_decisao_mediana == null ? num(null) : `${u.horas_ate_decisao_mediana} h`),
         h('dt', 'Denúncias na fila agora'), h('dd', String(n.denuncias_na_fila)))),
       h('h3', 'O que não medimos'), h('ul', n.o_que_nao_medimos.map((t) => h('li', t)))));
