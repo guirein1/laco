@@ -49,3 +49,15 @@ test('popularidade tem peso máximo limitado', () => {
   const [b] = buildDailyBatch(me, [{ ...base, id: 'b', likes_30d: 10000 }], { questions: new Map() });
   assert.ok(b.score - a.score <= LIMITS.peso_max_popularidade + 1e-9);
 });
+
+test('dHash: mesma foto recomprimida fica perto; fotos diferentes ficam longe', async () => {
+  const { default: sharp } = await import('sharp');
+  const { dhash } = await import('../src/moderation.js');
+  const { randomPhoto } = await import('./helpers.js');
+  const a = await randomPhoto();
+  const b = await randomPhoto();
+  const aSmall = await sharp(a).resize(200).webp({ quality: 40 }).toBuffer();
+  const dist = (x, y) => [...(BigInt.asUintN(64, BigInt(x)) ^ BigInt.asUintN(64, BigInt(y))).toString(2)].filter((c) => c === '1').length;
+  assert.ok(dist(await dhash(a), await dhash(aSmall)) <= 6);
+  assert.ok(dist(await dhash(a), await dhash(b)) > 6);
+});

@@ -3,6 +3,7 @@
 // a criptografia ponta a ponta (MLS ou protocolo Signal) vem numa fase seguinte.
 import { LIMITS } from '../matching.js';
 import { loadCards } from '../profiles.js';
+import { checkScamPattern } from '../moderation.js';
 import { detectWarnings, WARNING_TEXT } from '../scam.js';
 import { fail, sha256, uuid, SESSION_COOKIE } from '../util.js';
 
@@ -97,6 +98,7 @@ export default async function chatRoutes(app) {
       'INSERT INTO messages (match_id, sender_id, body, warnings) VALUES ($1,$2,$3,$4) RETURNING *',
       [m.id, req.user.id, text, warnings]);
     app.hub.send(m.other, { tipo: 'mensagem', conversa: m.id, mensagem: toClient(msg, m.other) });
+    if (warnings.includes('dinheiro') || warnings.includes('investimento')) await checkScamPattern(db, req.user.id);
     return toClient(msg, req.user.id);
   });
 
