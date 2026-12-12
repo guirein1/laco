@@ -628,6 +628,7 @@ const ACOES_REGISTRO = {
   denuncia_remover_foto: 'Removeu foto', recurso_aceitar: 'Aceitou recurso', recurso_negar: 'Negou recurso',
   moderador_aprovado: 'Aprovou moderador', moderador_recusado: 'Recusou candidatura', moderador_apoiado: 'Apoiou candidatura',
   moderador_nivel: 'Mudou nível de moderador', moderador_removido: 'Removeu moderador', termo_confidencialidade: 'Assinou termo de confidencialidade',
+  gabarito_criado: 'Criou caso de gabarito', gabarito_retirado: 'Retirou caso de gabarito',
 };
 
 async function moderacao(status = 'aberta') {
@@ -667,6 +668,9 @@ async function moderacao(status = 'aberta') {
         h('ul.mensagens', r.evidencias.map((e) => h('li', { class: e.de === 'denunciado' ? 'dela' : 'minha' }, h('p', e.texto),
           e.alertas?.length > 0 && h('p.pequeno', `alerta: ${e.alertas.join(', ')}`))))),
       r.decisao && h('p', h('strong', 'Decisão: '), r.decisao),
+      r.status !== 'aberta' && r.status !== 'conteudo_removido' && !r.foto && h('button.link', { onclick: async () => {
+        try { await api.post('/moderacao/gabarito', { denuncia: r.id }); toast('Virou caso de gabarito.'); } catch (e) { toast(e.message); }
+      } }, 'Usar como gabarito'),
       r.status === 'aberta' && h('div.acoes',
         decide(`/moderacao/denuncias/${r.id}`, 'arquivar', r.foto?.em_analise ? 'Liberar foto' : 'Arquivar', 'secundario'),
         r.foto && decide(`/moderacao/denuncias/${r.id}`, 'remover_foto', 'Remover foto', 'perigo'),
@@ -692,7 +696,8 @@ async function moderacaoRegistro() {
 // ---------- moderação comunitária ----------
 const CAMINHOS = { indicacao: 'indicação', entrevista: 'entrevista' };
 
-async function moderar() {
+async function moderar(sub) {
+  if (sub === 'caso') return moderarCaso();
   const eu = await api.get('/moderacao/eu');
   if (eu.nivel === 0) return go('conta');
   const [cands, mods] = await Promise.all([
@@ -706,7 +711,9 @@ async function moderar() {
   assinar.onclick = busy(assinar, async () => { await api.post('/moderacao/termo', { aceito: true }); toast('Termo assinado.'); moderar(); });
   render(h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Voltar' }, '←'), h('h1', 'Painel de moderação')),
     h('section.card', h('h2', eu.gestor ? 'Gestor da instância' : `Nível: ${eu.nivel_nome}`),
-      h('p.pequeno', 'A fila com dupla checagem cega chega na próxima versão. Por enquanto este painel cuida de candidaturas e níveis.')),
+      eu.estatisticas && h('p.pequeno', `${eu.estatisticas.volume} decisões · precisão ${eu.estatisticas.precisao == null ? 'ainda sem medida' : `${Math.round(eu.estatisticas.precisao * 100)}%`}`),
+      h('p.pequeno', 'Cada caso é visto por duas pessoas sorteadas, que não sabem o voto uma da outra. Alguns casos já foram decididos e servem para medir a precisão.'),
+      h('a.botao', { href: '#/moderar/caso' }, eu.treinado ? 'Pegar próximo caso' : 'Começar o treino')),
     !eu.termo_assinado_em && h('section.card', h('h2', 'Termo de confidencialidade'), h('p.pequeno', eu.termo),
       h('p.pequeno', 'Obrigatório para o nível de confiança máxima (documentos e recursos).'), assinar),
     eu.nivel >= 2 && [h('h2', 'Candidaturas'),
@@ -733,6 +740,37 @@ async function moderar() {
         return h('section.card', h('h2', m.nome || m.email), h('p.pequeno', `${m.nivel_nome} desde ${new Date(m.desde).toLocaleDateString('pt-BR')}${m.termo_assinado ? ' · termo assinado' : ''}`),
           h('div.acoes', nivel, salvar));
       })]);
+}
+
+// Um caso por vez, sorteado pelo servidor. O voto do par nunca aparece.
+async function moderarCaso() {
+  const voltar = h('header.topo', h('a', { href: '#/moderar', 'aria-label': 'Voltar' }, '←'), h('h1', 'Caso'));
+  const { caso, mensagem } = await api.get('/moderacao/caso');
+  if (!caso) return render(voltar, h('section.card', h('p', mensagem), h('a.botao.secundario', { href: '#/moderar' }, 'Voltar ao painel')));
+  const motivo = h('textarea', { rows: 3, maxLength: 1000, placeholder: 'Motivo da decisão (a pessoa vai ler)', 'aria-label': 'Motivo da decisão' });
+  const votar = (voto, label, cls) => {
+    const b = h(`button.${cls}`, label);
+    b.onclick = busy(b, async () => {
+      const r = await api.post(`/moderacao/caso/${caso.id}`, { voto, motivo: motivo.value });
+      if (r.treino?.aprovado === true) toast('Treino concluído. Agora você recebe casos de verdade.');
+      else if (r.treino?.aprovado === false) toast(`Você acertou ${r.treino.acertos} de ${r.treino.feitos}. O treino recomeça.`);
+      else if (r.treino) toast(`Treino: ${r.treino.feitos} de ${r.treino.necessarios}.`);
+      else toast('Voto registrado.');
+      moderarCaso();
+    });
+    return b;
+  };
+  render(voltar,
+    caso.treino && h('p.pequeno', 'Treino: casos já decididos. Acerte pelo menos 90% para começar.'),
+    h('section.card', h('h2', caso.motivo, h(`span.etiqueta.p${caso.prioridade}`, ['', 'Urgente', 'Alta', 'Normal'][caso.prioridade])),
+      h('p.pequeno', `Vote até ${new Date(caso.prazo).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`),
+      caso.detalhes && h('blockquote', caso.detalhes),
+      caso.foto && h('figure.foto.moderar', h('button.ver-foto', { type: 'button', 'aria-label': 'Mostrar ou borrar a foto', onclick: (e) => e.currentTarget.firstChild.classList.toggle('borrada') },
+        h('img.borrada', { src: caso.foto.url, alt: 'Foto do caso' }))),
+      caso.evidencias.length > 0 && h('ul.mensagens', caso.evidencias.map((e) => h('li', { class: e.de === 'denunciado' ? 'dela' : 'minha' }, h('p', e.texto)))),
+      motivo,
+      h('div.acoes', votar('arquivar', 'Manter', 'secundario'), caso.foto && votar('remover_foto', 'Remover foto', 'perigo'), votar('suspender', 'Suspender conta', 'perigo')),
+      h('div.acoes', votar('escalar', 'Não sei, escalar', 'link'), votar('impedido', 'Conheço a pessoa', 'link'))));
 }
 
 // ---------- verificação de idade (ECA Digital) ----------

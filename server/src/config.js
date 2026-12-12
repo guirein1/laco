@@ -79,4 +79,15 @@ export const config = {
     // Conta precisa ter esta idade (dias) para se candidatar a moderar
     candidateMinDays: int(env.MOD_CONTA_MIN_DIAS, 90),
   },
+  // Moderação comunitária com dupla checagem cega (docs/POTE_MODERACAO.md)
+  community: {
+    // fração dos casos que são gabarito (já decididos), sem aviso
+    goldRate: Number(env.MOD_GABARITO_TAXA || 0.08),
+    trainingCases: int(env.MOD_TREINO_CASOS, 30),
+    trainingPrecision: 0.9,
+    promotionCases: int(env.MOD_PROMOCAO_CASOS, 500),
+    promotionPrecision: 0.92,
+    // tempo para votar depois de receber o caso
+    assignmentMinutes: 30,
+  },
 };

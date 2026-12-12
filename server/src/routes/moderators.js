@@ -2,6 +2,7 @@
 // Moderadores da comunidade: candidatura, aprovação (gestor, indicação ou entrevista) e níveis de confiança.
 // Desenho completo: docs/POTE_MODERACAO.md.
 import { config } from '../config.js';
+import { castVote, createGold, modStats, nextCase } from '../community.js';
 import { logDecision } from '../moderation.js';
 import { fail, uuid } from '../util.js';
 
@@ -68,6 +69,8 @@ export default async function moderatorRoutes(app) {
       termo_assinado_em: u.mod_nda_at,
       termo: NDA_TEXT,
       codigo_de_conduta: CONDUCT,
+      treinado: Boolean(u.mod_trained_at) || u.is_admin,
+      estatisticas: modLevel(u) > 0 ? await modStats(db, u.id) : null,
       candidatura: c ? { status: c.status, em: c.created_at, motivo: c.status === 'recusada' ? c.decision_note : null } : null,
       pode_se_candidatar: !why,
       motivo: why,
@@ -146,6 +149,37 @@ export default async function moderatorRoutes(app) {
       return { ok: true, status: 'aprovada' };
     }
     return { ok: true, status: 'pendente', apoios: n.n, faltam: 2 - n.n };
+  });
+
+  // Fila comunitária: o servidor sorteia o próximo caso. Nunca mostra o voto do par.
+  app.get('/moderacao/caso', { preHandler: requireLevel(1) }, async (req) => {
+    const caso = await nextCase(app, req.user);
+    return caso ? { caso } : { caso: null, mensagem: 'Nada na fila para você agora. Obrigado!' };
+  });
+
+  app.post('/moderacao/caso/:id', { preHandler: requireLevel(1) }, async (req) =>
+    castVote(app, req.user, uuid(req.params.id, 'Caso'), req.body?.voto, String(req.body?.motivo || '').trim()));
+
+  // Gabarito: casos já decididos que medem a precisão (nível 3 cuida)
+  app.get('/moderacao/gabarito', { preHandler: requireLevel(3) }, async () => {
+    const { rows } = await db.query(
+      `SELECT g.id, g.created_at, g.reason, g.details, g.answer,
+         (SELECT count(*) FILTER (WHERE correct)::int || '/' || count(correct)::int FROM mod_assignments a WHERE a.gold_id = g.id) AS acertos
+       FROM mod_gold g WHERE g.active ORDER BY g.created_at DESC`);
+    return rows.map((g) => ({ id: g.id, em: g.created_at, motivo: g.reason, detalhes: g.details, resposta: g.answer, acertos: g.acertos }));
+  });
+
+  app.post('/moderacao/gabarito', { preHandler: requireLevel(3) }, async (req) => {
+    const id = await createGold(db, req.user.id, uuid(req.body?.denuncia, 'Denúncia'));
+    await logDecision(db, { actor: req.user.id, action: 'gabarito_criado', data: { gabarito: id } });
+    return { ok: true, id };
+  });
+
+  app.delete('/moderacao/gabarito/:id', { preHandler: requireLevel(3) }, async (req) => {
+    const { rowCount } = await db.query('UPDATE mod_gold SET active = false WHERE id = $1 AND active', [uuid(req.params.id, 'Gabarito')]);
+    if (!rowCount) fail(404, 'Gabarito não encontrado.');
+    await logDecision(db, { actor: req.user.id, action: 'gabarito_retirado', data: { gabarito: req.params.id } });
+    return { ok: true };
   });
 
   // Termo de confidencialidade (obrigatório para o nível 3)

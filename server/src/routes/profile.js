@@ -210,7 +210,11 @@ export default async function profileRoutes(app) {
     if (!/^[0-9a-f-]{36}\.webp$/.test(file)) fail(404, 'Não encontrado.');
     const { rows: [p] } = await db.query(
       `SELECT p.user_id FROM photos p WHERE p.filename = $1
-         AND ($3 OR p.user_id = $2 OR (p.review = 'ok'
+         AND ($3 OR p.user_id = $2
+           -- quem modera vê a foto do caso que está aberto com ela agora
+           OR EXISTS (SELECT 1 FROM mod_assignments a JOIN reports r ON r.id = a.report_id
+                      WHERE a.moderator_id = $2 AND a.voted_at IS NULL AND r.photo_id = p.id)
+           OR (p.review = 'ok'
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = p.user_id AND b.blocked_id = $2)))`,
       [file, req.user.id, req.user.is_admin]);
     if (!p) fail(404, 'Não encontrado.');
