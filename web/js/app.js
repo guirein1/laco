@@ -13,6 +13,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 const routes = {
   '': home, entrar: entrar, perfil: perfil, hoje: hoje, curtidas: curtidas,
   conversas: conversas, conversa: conversa, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
+  verificacao: verificacao, verificacoes: verificacoes, consentimento: consentimento,
 };
 
 async function route() {
@@ -22,7 +23,10 @@ async function route() {
   try {
     if (!['entrar', 'algoritmo', ''].includes(name)) await ensureMe();
     if (me?.status === 'suspended' && name !== 'conta') return suspensa();
-    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar'].includes(name) && !(me.admin && name === 'moderacao')) return go('perfil');
+    if (me?.consentimento_pendente && !['consentimento', 'conta', 'algoritmo', 'entrar'].includes(name)) return go('consentimento');
+    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name) && !(me.admin && name === 'moderacao')) return go('perfil');
+    if (me?.perfil_completo && !me.idade_verificada && !['verificacao', 'perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name)
+      && !(me.admin && ['moderacao', 'verificacoes'].includes(name))) return go('verificacao');
     updateNav(name);
     await view(arg);
   } catch (err) {
@@ -44,7 +48,7 @@ async function ensureMe(force = false) {
 
 function updateNav(name) {
   const nav = document.getElementById('nav');
-  nav.hidden = !me || !me.perfil_completo || me.status === 'suspended';
+  nav.hidden = !me || !me.perfil_completo || !me.idade_verificada || me.status === 'suspended';
   const tab = name === 'conversa' ? 'conversas' : name;
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('ativo', a.dataset.tab === tab);
 }
@@ -91,9 +95,12 @@ async function entrar() {
         h('dt', 'Nome'), h('dd', inst.nome),
         h('dt', 'Quem administra'), h('dd', inst.administracao),
         h('dt', 'Onde ficam os dados'), h('dd', inst.onde_ficam_os_dados),
+        h('dt', 'Responsável pelos dados'), h('dd', inst.controlador),
+        h('dt', 'Encarregado (DPO)'), h('dd', inst.encarregado.nome, inst.encarregado.email && ` · ${inst.encarregado.email}`),
         h('dt', 'Licença'), h('dd', inst.licenca)),
       h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas')),
-    h('p.pequeno', 'Só para maiores de 18 anos.'),
+    h('p.pequeno', 'Só para maiores de 18 anos. ', h('a', { href: '/termos.html' }, 'Termos de uso'), ' · ',
+      h('a', { href: '/privacidade.html' }, 'Política de privacidade')),
   );
   email.focus();
 }
@@ -111,6 +118,39 @@ function codigo(email) {
   });
   render(h('h1', 'Confira seu e-mail'), form);
   input.focus();
+}
+
+// Aceite dos termos e consentimento específico para dados sensíveis (LGPD art. 11).
+// Aparece no primeiro acesso, quando os termos mudam e depois de retirar o consentimento.
+function consentimento() {
+  document.getElementById('nav').hidden = true;
+  const c = me.consentimento;
+  const atualizou = c.termos_versao_aceita && c.termos_versao_aceita !== c.versao_termos_atual;
+  const termos = h('input', { type: 'checkbox', required: true, checked: !atualizou && Boolean(c.termos_aceitos_em) });
+  const sensiveis = h('input', { type: 'checkbox', required: true, checked: Boolean(c.dados_sensiveis_em) });
+  const btn = h('button', { type: 'submit' }, 'Continuar');
+  const form = h('form',
+    atualizou && h('p.aviso', 'Os termos ou a política de privacidade mudaram. Leia e aceite de novo para continuar.'),
+    h('section.card', h('h2', 'Termos e privacidade'),
+      h('p', 'Leia a ', h('a', { href: '/privacidade.html', target: '_blank' }, 'política de privacidade'), ' e os ',
+        h('a', { href: '/termos.html', target: '_blank' }, 'termos de uso'), '.'),
+      h('label.inline', termos, ' Li e aceito os termos de uso e a política de privacidade.')),
+    h('section.card', h('h2', 'Dados sensíveis'),
+      h('p', 'Para sugerir pessoas, o Laço usa o seu ', h('strong', 'gênero'), ', ', h('strong', 'por quem você tem interesse'), ' e a sua ',
+        h('strong', 'intenção'), '. A lei trata isso como dado sensível, porque revela a sua vida sexual.'),
+      h('ul.pequeno',
+        h('li', 'Usamos só para filtrar sugestões dos dois lados. Seu interesse não aparece no seu perfil.'),
+        h('li', 'Não vendemos, não compartilhamos e não usamos para anúncios.'),
+        h('li', 'Você pode retirar esta autorização a qualquer momento em Conta → Seus dados. Aí você sai das sugestões.')),
+      h('label.inline', sensiveis, ' Autorizo o uso do meu gênero, interesse e intenção para as sugestões.')),
+    h('div.acoes', btn));
+  form.onsubmit = busy(btn, async () => {
+    await api.post('/eu/consentimento', { termos: true, dados_sensiveis: true });
+    await ensureMe(true);
+    go(me.perfil_completo ? 'hoje' : 'perfil');
+  });
+  render(h('h1', 'Antes de começar'), form,
+    h('p.pequeno', 'Não quer aceitar? Você ainda pode ', h('a', { href: '#/conta' }, 'baixar seus dados ou apagar a conta'), '.'));
 }
 
 function checkboxes(name, options, selected) {
@@ -396,9 +436,26 @@ async function conta() {
       h('p.pequeno', pausado ? 'Seu perfil está pausado.' : 'Pausar esconde seu perfil sem perder as conversas.'), pauseBtn),
     h('section.card', h('h2', 'Seus dados'),
       h('a.botao.secundario', { href: '/api/eu/exportar', download: 'meus-dados-laco.json' }, 'Baixar todos os meus dados'),
-      h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas')),
-    me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias')),
+      h('p.pequeno', me.consentimento.dados_sensiveis_em
+        ? `Você autorizou o uso de gênero, interesse e intenção em ${new Date(me.consentimento.dados_sensiveis_em).toLocaleDateString('pt-BR')}.`
+        : 'Você não autorizou o uso de gênero, interesse e intenção, então não aparece nas sugestões.'),
+      me.consentimento.dados_sensiveis_em ? retirarBtn() : h('a.botao', { href: '#/consentimento' }, 'Autorizar'),
+      h('p', h('a', { href: '/privacidade.html' }, 'Política de privacidade'), ' · ', h('a', { href: '/termos.html' }, 'Termos de uso'),
+        ' · ', h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas'))),
+    me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias'),
+      h('a.botao.secundario', { href: '#/verificacoes' }, 'Verificações de idade')),
     h('div.acoes', sairBtn, apagarBtn));
+}
+
+function retirarBtn() {
+  const b = h('button.link.perigo', 'Retirar autorização de dados sensíveis');
+  b.onclick = busy(b, async () => {
+    if (!window.confirm('Seu gênero continua no perfil, mas o interesse e a intenção são apagados e você sai das sugestões. As conversas ficam guardadas, mas só abrem de novo quando você autorizar outra vez. Retirar?')) return;
+    await api.post('/eu/consentimento', { dados_sensiveis: false });
+    toast('Autorização retirada.');
+    route();
+  });
+  return b;
 }
 
 function apagarContaBtn() {
@@ -501,4 +558,56 @@ async function moderacaoRegistro() {
       h('p', h('strong', ACOES_REGISTRO[l.acao] || l.acao), ` · ${l.pessoa?.nome || '(conta apagada)'}`),
       h('p.pequeno', `${new Date(l.em).toLocaleString('pt-BR')} · por ${l.quem}${l.dados?.no_prazo === false ? ' · fora do prazo' : ''}`),
       l.motivo && h('blockquote', l.motivo)))));
+}
+
+// ---------- verificação de idade (ECA Digital) ----------
+async function verificacao() {
+  const v = await api.get('/verificacao-idade');
+  if (!v.exigida || v.verificada) { await ensureMe(true); return go('hoje'); }
+  const voltar = h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Conta' }, '←'), h('h1', 'Confirme sua idade'));
+  if (v.status === 'pendente') {
+    return render(voltar, h('section.card', h('h2', 'Recebemos, obrigado!'),
+      h('p', `Uma pessoa da moderação vai conferir em até ${v.prazo_horas} horas. Assim que aprovar, o app libera sozinho.`),
+      h('p.pequeno', 'As imagens ficam cifradas e são apagadas assim que a conferência termina.'),
+      h('button.secundario', { onclick: route }, 'Ver se já foi aprovado')));
+  }
+  const envio = (tipo, titulo, dica, feito) => h('section.card', h('h2', feito ? `✓ ${titulo}` : titulo), h('p.pequeno', dica),
+    h('label.botao' + (feito ? '.secundario' : ''), feito ? 'Enviar outra' : 'Escolher ou tirar foto',
+      h('input', { type: 'file', accept: 'image/*', capture: tipo === 'selfie' ? 'user' : 'environment', hidden: true, onchange: async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        toast('Enviando…');
+        try { await api.upload(`/verificacao-idade/${tipo}`, file); route(); } catch (err) { toast(err.message); }
+      } })));
+  render(voltar,
+    h('section.card', h('p', 'A lei (ECA Digital) exige confirmar que todo mundo aqui é maior de 18 anos. Declarar a data de nascimento não basta.'),
+      h('p.pequeno', 'Só a moderação vê as imagens, que ficam cifradas e são apagadas depois da conferência. Guardamos apenas o resultado e a data.')),
+    v.motivo_recusa_anterior && h('section.card.prioridade', h('h2', 'A última tentativa foi recusada'), h('p', v.motivo_recusa_anterior)),
+    envio('documento', '1. Documento com foto', 'RG, CIN, CNH ou passaporte. A data de nascimento e o rosto precisam estar legíveis.', v.documento_enviado),
+    envio('selfie', '2. Selfie com o desafio', v.desafio, v.selfie_enviada));
+}
+
+async function verificacoes() {
+  const fila = await api.get('/moderacao/verificacoes');
+  const decidir = (v, body) => async () => {
+    if (body.acao === 'aprovar' && !body.nascimento()) return toast('Digite a data de nascimento do documento.');
+    const payload = body.acao === 'aprovar' ? { acao: 'aprovar', nascimento: body.nascimento() } : { acao: 'recusar', motivo: window.prompt('Motivo da recusa (a pessoa vai ler):') };
+    if (payload.acao === 'recusar' && !payload.motivo) return;
+    try { const r = await api.post(`/moderacao/verificacoes/${v.id}`, payload); toast(r.status === 'menor_de_idade' ? 'Menor de idade: conta suspensa.' : 'Decisão registrada.'); verificacoes(); } catch (e) { toast(e.message); }
+  };
+  render(h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Voltar' }, '←'), h('h1', 'Verificações de idade')),
+    h('p.pequeno', 'Confira: o rosto da selfie é o do documento, a selfie cumpre o desafio, e o documento parece original. Para aprovar, digite a data de nascimento que está NO DOCUMENTO.'),
+    fila.length === 0 && h('p.pequeno', 'Nenhuma verificação pendente.'),
+    fila.map((v) => {
+      const nasc = h('input', { type: 'date' });
+      const atrasada = new Date(v.prazo) < new Date();
+      return h('section.card', { class: atrasada ? 'prioridade' : '' },
+        h('h2', v.nome, atrasada && h('span.etiqueta', 'Prazo vencido')),
+        h('p.pequeno', `Enviada ${new Date(v.enviada_em).toLocaleString('pt-BR')} · declarou nascer em ${new Date(v.nascimento_declarado).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · ${v.recusas_anteriores} recusa(s) antes`),
+        h('p', h('strong', 'Desafio: '), v.desafio),
+        h('div.linha', h('img', { src: `/api/moderacao/verificacoes/${v.id}/documento`, alt: 'Documento', style: 'max-width:48%' }),
+          h('img', { src: `/api/moderacao/verificacoes/${v.id}/selfie`, alt: 'Selfie', style: 'max-width:48%' })),
+        h('label', 'Data de nascimento no documento', nasc),
+        h('div.acoes', h('button.secundario', { onclick: decidir(v, { acao: 'recusar' }) }, 'Recusar'),
+          h('button', { onclick: decidir(v, { acao: 'aprovar', nascimento: () => nasc.value }) }, 'Aprovar')));
+    }));
 }

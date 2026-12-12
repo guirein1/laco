@@ -6,6 +6,8 @@ import sharp from 'sharp';
 
 process.env.LACO_MAIL = 'memoria';
 process.env.NUDEZ_DETECCAO = '0';
+// Os testes antigos não passam pela verificação de idade; idade.test.js liga de novo.
+process.env.AGE_VERIFICATION ??= 'desligada';
 process.env.TEST_DATABASE_URL ??= 'postgres://laco:laco@localhost:5432/laco_teste';
 process.env.UPLOADS_DIR = await mkdtemp(path.join(tmpdir(), 'laco-fotos-'));
 
@@ -64,6 +66,7 @@ export async function uploadPhoto(app, cookie, buf) {
 export async function person(app, email, profile = {}, answers = []) {
   const { cookie } = await login(app, email);
   const c = client(app, cookie);
+  await c.post('/api/eu/consentimento', { termos: true, dados_sensiveis: true });
   const res = await c.put('/api/eu/perfil', {
     nome: email.split('@')[0], nascimento: '1995-05-10', genero: 'mulher', interesse: ['homem'],
     intencao: 'serio', cidade: 'Curitiba', bio: 'Oi!', ...profile,

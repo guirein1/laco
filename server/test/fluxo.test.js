@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, login, client, person } from './helpers.js';
+import { setup, login, client, person, uploadPhoto } from './helpers.js';
+import { purgeExpired } from '../src/privacy.js';
 
 let ctx;
 before(async () => { ctx = await setup(); });
@@ -29,6 +30,7 @@ test('código errado conta tentativas e bloqueia após 5', async () => {
 test('menor de 18 não entra', async () => {
   const { app } = ctx;
   const { cookie } = await login(app, 'jovem@exemplo.com');
+  await client(app, cookie).post('/api/eu/consentimento', { termos: true, dados_sensiveis: true });
   const r = await client(app, cookie).put('/api/eu/perfil', {
     nome: 'J', nascimento: '2012-01-01', genero: 'homem', interesse: ['mulher'], intencao: 'serio', cidade: 'Curitiba',
   });
@@ -184,4 +186,56 @@ test('ficha da instância e algoritmo são públicos', async () => {
   const alg = (await app.inject({ method: 'GET', url: '/api/instancia/algoritmo' })).json();
   assert.ok(alg.pesos.compatibilidade > 0);
   assert.ok(alg.nunca_usa.some((x) => x.includes('Pagamento')));
+});
+
+test('LGPD: sem consentimento não monta perfil; retirar tira das sugestões; exportar mostra o histórico', async () => {
+  const { app } = ctx;
+  const { cookie } = await login(app, 'nina@exemplo.com');
+  const nina = client(app, cookie);
+  assert.equal((await nina.get('/api/eu')).json().consentimento_pendente, true);
+  const perfil = { nome: 'Nina', nascimento: '1990-01-01', genero: 'mulher', interesse: ['homem'], intencao: 'serio', cidade: 'Natal' };
+  assert.equal((await nina.put('/api/eu/perfil', perfil)).statusCode, 403);
+  assert.equal((await nina.post('/api/eu/consentimento', { termos: false })).statusCode, 400);
+
+  const leo = await person(app, 'leo@exemplo.com', { genero: 'homem', interesse: ['mulher'], cidade: 'Natal' });
+  await nina.post('/api/eu/consentimento', { termos: true, dados_sensiveis: true });
+  assert.equal((await nina.put('/api/eu/perfil', perfil)).statusCode, 200);
+  await uploadPhoto(app, cookie);
+  const ninaId = (await nina.get('/api/eu')).json().id;
+  const sugeridos = async () => (await leo.get('/api/hoje')).json().sugestoes.map((p) => p.id);
+  assert.ok((await sugeridos()).includes(ninaId));
+
+  await nina.post('/api/eu/consentimento', { dados_sensiveis: false });
+  const me = (await nina.get('/api/eu')).json();
+  assert.equal(me.consentimento_pendente, true);
+  assert.deepEqual(me.interesse, []);
+  assert.ok(!(await sugeridos()).includes(ninaId), 'sem consentimento não aparece');
+  assert.equal((await nina.get('/api/hoje')).statusCode, 403);
+
+  const exp = (await nina.get('/api/eu/exportar')).json();
+  assert.deepEqual(exp.consentimentos.map((c) => [c.tipo, c.aceito]),
+    [['termos', true], ['dados_sensiveis', true], ['dados_sensiveis', false]]);
+  assert.equal((await nina.get('/api/eu/exportar')).statusCode, 200, 'direitos continuam sem consentimento');
+});
+
+test('LGPD: retenção apaga o que passou do prazo e contas inativas', async () => {
+  const { app, pool } = ctx;
+  const velho = await person(app, 'velho@exemplo.com', { cidade: 'Macapá' });
+  const ativo = await person(app, 'ativo@exemplo.com', { cidade: 'Macapá', genero: 'homem', interesse: ['mulher'] });
+  await pool.query(`UPDATE login_codes SET created_at = now() - interval '2 days'`);
+  await pool.query(`INSERT INTO suggestions (user_id, target_id, day, score, reasons) VALUES ($1, $2, '2020-01-01', 1, '[]')`, [ativo.id, velho.id]);
+  await pool.query(`UPDATE users SET last_seen_at = now() - interval '800 days' WHERE id = $1`, [velho.id]);
+  const n = await purgeExpired(pool);
+  assert.ok(n.codigos >= 1);
+  assert.ok(n.sugestoes >= 1);
+  assert.equal(n.contas_inativas, 1);
+  assert.equal((await pool.query('SELECT 1 FROM users WHERE id = $1', [velho.id])).rowCount, 0);
+  assert.equal((await pool.query('SELECT 1 FROM users WHERE id = $1', [ativo.id])).rowCount, 1);
+});
+
+test('ficha da instância publica encarregado e prazos de retenção', async () => {
+  const inst = (await ctx.app.inject({ url: '/api/instancia' })).json();
+  assert.ok(inst.encarregado);
+  assert.equal(inst.retencao.conta_inativa_dias, 730);
+  assert.ok(inst.versao_termos);
 });

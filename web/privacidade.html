@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de privacidade · Laço</title>
+  <link rel="icon" href="/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- Ao mudar este texto, mude TERMS_VERSION em server/src/privacy.js: todo mundo aceita de novo. -->
+</head>
+<body>
+<main class="legal">
+  <p><a href="/">← Voltar ao Laço</a></p>
+  <h1>Política de privacidade</h1>
+  <p class="aviso">Versão preliminar (<span data-i="versao_termos"></span>), ainda sem revisão jurídica. Não use em uma instância aberta ao público antes dessa revisão.</p>
+
+  <h2>Em poucas linhas</h2>
+  <ul>
+    <li>Pedimos só o que o app precisa para sugerir pessoas e deixar vocês conversarem.</li>
+    <li>Gênero, por quem você tem interesse e a sua intenção são dados sensíveis. Só usamos com a sua autorização, que você pode retirar quando quiser.</li>
+    <li>Não vendemos dados, não mostramos anúncios e não usamos seus dados para treinar inteligência artificial.</li>
+    <li>Você baixa tudo o que temos sobre você e apaga a conta em <strong>Conta → Seus dados</strong>, sem precisar pedir para ninguém.</li>
+  </ul>
+
+  <h2>Quem cuida dos seus dados</h2>
+  <dl class="ficha-legal">
+    <dt>Controlador</dt><dd data-i="controlador"></dd>
+    <dt>Instância</dt><dd data-i="nome"></dd>
+    <dt>Encarregado (DPO)</dt><dd><span data-i="encarregado.nome"></span> · <a data-i="encarregado.email" data-mailto></a></dd>
+    <dt>Onde ficam os dados</dt><dd data-i="onde_ficam_os_dados"></dd>
+  </dl>
+  <p>O Laço é software livre e cada instância tem quem a administra. O controlador é quem roda esta instância, não quem escreveu o código.</p>
+
+  <h2>O que coletamos, para quê e com qual base legal</h2>
+  <table>
+    <thead><tr><th>Dado</th><th>Para quê</th><th>Base legal (LGPD)</th></tr></thead>
+    <tbody>
+      <tr><td>E-mail</td><td>Entrar com código, avisos sobre a conta</td><td>Execução do contrato (art. 7º, V)</td></tr>
+      <tr><td>Nome, data de nascimento, cidade, bio, fotos, respostas às perguntas</td><td>Montar o seu perfil e as sugestões. Outras pessoas veem só a idade, nunca a data</td><td>Execução do contrato (art. 7º, V)</td></tr>
+      <tr><td>Gênero, por quem você tem interesse e intenção (sério, casual etc.)</td><td>Filtrar sugestões dos dois lados</td><td><strong>Consentimento específico e destacado</strong> (art. 11, I)</td></tr>
+      <tr><td>Localização aproximada (arredondada a ~1 km, só se você permitir)</td><td>Mostrar a distância em faixas</td><td>Consentimento (art. 7º, I)</td></tr>
+      <tr><td>Curtidas, "agora não", conversas e mensagens</td><td>Funcionar como app de relacionamento</td><td>Execução do contrato (art. 7º, V)</td></tr>
+      <tr><td>Denúncias, provas anexadas e decisões da moderação</td><td>Segurança de quem usa e defesa em processos</td><td>Legítimo interesse (art. 7º, IX) e exercício de direitos (art. 7º, VI)</td></tr>
+      <tr><td>Foto do documento e selfie com desafio (verificação de idade)</td><td>Confirmar que você tem 18 anos ou mais, como exige o ECA Digital</td><td>Obrigação legal (art. 7º, II, e Lei 15.211/2025)</td></tr>
+      <tr><td>Endereço IP e horário de acesso</td><td>Segurança e cumprimento do Marco Civil da Internet</td><td>Obrigação legal (art. 7º, II)</td></tr>
+      <tr><td>Registro dos seus aceites e retiradas de consentimento</td><td>Provar que você autorizou</td><td>Obrigação legal (art. 8º, § 2º)</td></tr>
+    </tbody>
+  </table>
+  <p>Fotos e mensagens passam por uma checagem automática que roda no próprio servidor, sem enviar nada a terceiros: um modelo aberto estima se a foto tem nudez (se sim, ela fica escondida até alguém da moderação olhar), a foto é comparada com as de outras contas para achar perfil falso, e o mesmo pedido de dinheiro para várias pessoas vira alerta. A máquina só sinaliza; quem decide é uma pessoa, e toda decisão fica registrada (base legal: legítimo interesse, art. 7º, IX).</p>
+  <p>Não usamos raça, renda, religião, tempo de tela nem semelhança de rosto. As fotos têm a localização escondida (EXIF) removida no envio. O algoritmo de sugestões é público em <a href="/#/algoritmo">Como escolhemos</a>.</p>
+
+  <h2>Com quem compartilhamos</h2>
+  <ul>
+    <li><strong>Outras pessoas do app</strong>: só o seu cartão de perfil (nome, idade, gênero, intenção, cidade ou faixa de distância, fotos, bio e respostas). Nunca o e-mail, a data de nascimento ou a localização.</li>
+    <li><strong>Serviço de e-mail</strong> que entrega os códigos de login.</li>
+    <li><strong>Hospedagem e rede</strong> (servidor e provedor que leva o tráfego até ele), só para guardar e transportar os dados.</li>
+    <li><strong>Autoridades</strong>, só com ordem judicial ou quando a lei obrigar.</li>
+  </ul>
+  <p>Ninguém mais. Não há venda de dados nem anunciantes.</p>
+
+  <h2>Por quanto tempo guardamos</h2>
+  <ul>
+    <li>Código de login: <span data-i="retencao.codigos_de_login_dias"></span> dia.</li>
+    <li>Sugestões do dia: <span data-i="retencao.sugestoes_dias"></span> dias.</li>
+    <li>"Agora não": <span data-i="retencao.agora_nao_dias"></span> dias. Depois a pessoa pode voltar a aparecer.</li>
+    <li>Documento e selfie da verificação de idade: apagados assim que a moderação decide (tentativas abandonadas, em 7 dias). Fica só o resultado, a data e quem decidiu.</li>
+    <li>Mensagens: até alguém encerrar a conversa, quando somem dos dois lados.</li>
+    <li>Provas anexadas a denúncias: <span data-i="retencao.provas_de_denuncia_dias_apos_decisao"></span> dias depois da decisão da moderação. O registro da denúncia e da decisão fica.</li>
+    <li>Conta sem login por <span data-i="retencao.conta_inativa_dias"></span> dias: apagada sozinha.</li>
+    <li>Todo o resto: enquanto a conta existir. Ao apagar a conta, tudo some na hora, menos o que uma denúncia guardou como prova (pelo prazo acima).</li>
+  </ul>
+
+  <h2>Seus direitos (art. 18)</h2>
+  <ul>
+    <li><strong>Ver e levar seus dados</strong>: Conta → Seus dados → Baixar todos os meus dados (arquivo JSON).</li>
+    <li><strong>Corrigir</strong>: Conta → Editar perfil. A data de nascimento só muda pelo encarregado, para evitar fraude de idade.</li>
+    <li><strong>Apagar</strong>: Conta → Apagar minha conta.</li>
+    <li><strong>Retirar o consentimento</strong> dos dados sensíveis: Conta → Seus dados. Você sai das sugestões até autorizar de novo.</li>
+    <li><strong>Saber com quem compartilhamos, se opor a um tratamento ou pedir revisão de uma decisão da moderação</strong>: escreva para o encarregado. Respondemos em até 15 dias.</li>
+    <li>Você também pode reclamar na <a href="https://www.gov.br/anpd/">Autoridade Nacional de Proteção de Dados (ANPD)</a>.</li>
+  </ul>
+
+  <h2>Segurança</h2>
+  <p>Conexão com HTTPS, login sem senha por código que vale 10 minutos, fotos visíveis só para quem está logado e não foi bloqueado, e localização nunca guardada exata. Hoje as mensagens não têm criptografia de ponta a ponta: quem administra o servidor tecnicamente consegue lê-las. Em caso de incidente que possa causar risco ou dano, avisamos você e a ANPD.</p>
+
+  <h2>Menores de idade</h2>
+  <p>O Laço é só para maiores de 18 anos. Se uma conta de menor for encontrada, ela é apagada.</p>
+
+  <h2>Mudanças</h2>
+  <p>Se esta política mudar, você vê a versão nova e aceita de novo antes de continuar usando.</p>
+</main>
+<script type="module" src="/js/legal.js"></script>
+</body>
+</html>

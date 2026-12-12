@@ -104,3 +104,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 #nav a span { font-size: 1.3rem; line-height: 1.2; }
 #nav a.ativo { color: var(--cor); font-weight: 600; }
 #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--texto); color: var(--fundo); padding: 10px 16px; border-radius: 10px; max-width: 90vw; z-index: 10; }
+.legal table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.legal th, .legal td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--borda); }
+.legal h2 { margin-top: 24px; }
+.ficha-legal { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.ficha-legal dt { color: var(--suave); }
+.ficha-legal dd { margin: 0; }
+.aviso { background: color-mix(in srgb, var(--perigo) 12%, transparent); border-left: 4px solid var(--perigo); padding: 10px 12px; border-radius: 8px; }

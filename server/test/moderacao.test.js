@@ -63,6 +63,7 @@ test('falso positivo: arquivar libera a foto; só foto em análise não completa
   const { app } = ctx;
   const { cookie } = await login(app, 'pri@exemplo.com');
   const pri = client(app, cookie);
+  await pri.post('/api/eu/consentimento', { termos: true, dados_sensiveis: true });
   await pri.put('/api/eu/perfil', { nome: 'Pri', nascimento: '1990-01-01', genero: 'mulher', interesse: ['homem'], intencao: 'serio', cidade: 'Natal' });
   nudity.next = 0.9;
   await uploadPhoto(app, cookie);

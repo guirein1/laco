@@ -3,6 +3,7 @@
 // Uso: docker compose exec app node src/seed-demo.js [cidade]
 // Os perfis de demonstração usam e-mails @demo.laco e podem ser apagados com:
 //   DELETE FROM users WHERE email LIKE '%@demo.laco';
+import { TERMS_VERSION } from './privacy.js';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -35,9 +36,10 @@ for (const [i, [name, gender, interested]] of NAMES.entries()) {
   const email = `${name.toLowerCase()}.${city.toLowerCase().replace(/\W/g, '')}@demo.laco`;
   const year = 1985 + (i * 3) % 18;
   const { rows: [u] } = await pool.query(
-    `INSERT INTO users (email, display_name, birthdate, gender, interested_in, intent, bio, city, onboarded)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true) ON CONFLICT (email) DO NOTHING RETURNING id`,
-    [email, name, `${year}-0${1 + (i % 9)}-15`, gender, interested, INTENTS[i % INTENTS.length], BIOS[i % BIOS.length], city]);
+    `INSERT INTO users (email, display_name, birthdate, gender, interested_in, intent, bio, city, onboarded,
+       terms_version, terms_accepted_at, sensitive_consent_at, age_verified_at, age_verified_method)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9,now(),now(),now(),'demonstracao') ON CONFLICT (email) DO NOTHING RETURNING id`,
+    [email, name, `${year}-0${1 + (i % 9)}-15`, gender, interested, INTENTS[i % INTENTS.length], BIOS[i % BIOS.length], city, TERMS_VERSION]);
   if (!u) continue;
   const filename = `${randomUUID()}.webp`;
   const color = COLORS[i % COLORS.length];

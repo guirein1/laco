@@ -9,6 +9,7 @@ import { mkdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { sha256, HttpError, SESSION_COOKIE } from './util.js';
 import { Hub } from './realtime.js';
+import { consentPending } from './privacy.js';
 import authRoutes from './routes/auth.js';
 import profileRoutes from './routes/profile.js';
 import discoverRoutes from './routes/discover.js';
@@ -17,9 +18,8 @@ import safetyRoutes from './routes/safety.js';
 import accountRoutes from './routes/account.js';
 import adminRoutes from './routes/admin.js';
 import instanceRoutes from './routes/instance.js';
+import ageRoutes from './routes/age.js';
 import { nudityScore } from './moderation.js';
-
-
 
 export async function buildApp({ pool, logger = true, nudity = nudityScore } = {}) {
   const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
@@ -64,7 +64,9 @@ export async function buildApp({ pool, logger = true, nudity = nudityScore } = {
   app.decorate('requireActive', async (req) => {
     if (!req.user) throw new HttpError(401, 'Faça login para continuar.');
     if (req.user.status === 'suspended') throw new HttpError(403, 'Sua conta está suspensa.');
+    if (consentPending(req.user)) throw new HttpError(403, 'Aceite os termos e a política de privacidade para continuar.');
     if (!req.user.onboarded) throw new HttpError(403, 'Complete seu perfil primeiro.');
+    if (config.ageVerification === 'manual' && !req.user.age_verified_at) throw new HttpError(403, 'Confirme sua idade para continuar.');
   });
   app.decorate('requireAdmin', async (req) => {
     if (!req.user?.is_admin) throw new HttpError(403, 'Acesso só para moderação.');
@@ -78,6 +80,7 @@ export async function buildApp({ pool, logger = true, nudity = nudityScore } = {
   await app.register(safetyRoutes, { prefix: '/api' });
   await app.register(accountRoutes, { prefix: '/api' });
   await app.register(adminRoutes, { prefix: '/api' });
+  await app.register(ageRoutes, { prefix: '/api' });
 
   app.get('/saude', async () => ({ ok: true }));
 
