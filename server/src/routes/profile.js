@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { unlink, stat, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import sharp from 'sharp';
 import { config } from '../config.js';
+import { deletePhoto, readPhoto, savePhoto } from '../storage.js';
 import { dhash, findPhotoCopies, openReport } from '../moderation.js';
 import { photoUrl, refreshOnboarded } from '../profiles.js';
 import { consentPending, TERMS_VERSION } from '../privacy.js';
@@ -160,7 +158,7 @@ export default async function profileRoutes(app) {
     } catch {
       fail(400, 'Não consegui ler essa imagem. Tente JPG, PNG ou WebP.');
     }
-    await writeFile(path.join(config.uploadsDir, filename), out);
+    await savePhoto(filename, out);
     const [score, hash] = await Promise.all([app.nudityScore(out, req.log), dhash(out)]);
     const flagged = score !== null && score >= config.moderation.nudityThreshold;
     const { rows: [p] } = await db.query(
@@ -196,7 +194,7 @@ export default async function profileRoutes(app) {
     const { rows: [p] } = await db.query('DELETE FROM photos WHERE id = $1 AND user_id = $2 RETURNING filename',
       [req.params.id, req.user.id]);
     if (!p) fail(404, 'Foto não encontrada.');
-    await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
+    await deletePhoto(p.filename);
     await db.query(
       `UPDATE photos SET position = sub.rn - 1 FROM (
          SELECT id, row_number() OVER (ORDER BY position) AS rn FROM photos WHERE user_id = $1) sub
@@ -216,9 +214,9 @@ export default async function profileRoutes(app) {
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = p.user_id AND b.blocked_id = $2)))`,
       [file, req.user.id, req.user.is_admin]);
     if (!p) fail(404, 'Não encontrado.');
-    const full = path.join(config.uploadsDir, file);
-    await stat(full).catch(() => fail(404, 'Não encontrado.'));
+    const buf = await readPhoto(file);
+    if (!buf) fail(404, 'Não encontrado.');
     reply.header('Cache-Control', 'private, max-age=86400').type('image/webp');
-    return reply.send(createReadStream(full));
+    return reply.send(buf);
   });
 }

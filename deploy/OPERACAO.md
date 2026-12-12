@@ -10,6 +10,8 @@ docker compose -f docker-compose.yml -f deploy/compose.tunnel.yml -f deploy/comp
 
 ## 1. Backup criptografado (restic)
 
+
+Com `PHOTOS_STORAGE=s3`, as fotos de perfil ficam no bucket e não no volume `uploads` (lá ficam só as verificações de idade, cifradas). Nesse caso o backup do restic não cobre as fotos: ative o versionamento ou a replicação no próprio bucket.
 O serviço `backup` faz, uma vez por dia, `pg_dump` do banco e cópia da pasta de fotos para um repositório [restic](https://restic.net). O restic criptografa tudo na sua máquina antes de enviar (AES-256), então o provedor só guarda dados ilegíveis. Ele guarda 7 diários, 4 semanais e 6 mensais, e só manda o que mudou.
 
 Destino sugerido: **Backblaze B2**, com 10 GB grátis.

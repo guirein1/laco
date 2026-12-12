@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Moderação: fila de denúncias e recursos. Toda decisão tem motivo registrado.
-import { unlink } from 'node:fs/promises';
-import path from 'node:path';
-import { config } from '../config.js';
 import { sendMail } from '../mail.js';
+import { deletePhoto } from '../storage.js';
 import { logDecision } from '../moderation.js';
 import { photoUrl, refreshOnboarded } from '../profiles.js';
 import { fail, uuid } from '../util.js';
@@ -73,7 +71,7 @@ export default async function adminRoutes(app) {
       if (action === 'arquivar') await db.query(`UPDATE photos SET review = 'ok' WHERE id = $1`, [r.photo_id]);
       else {
         const { rows: [p] } = await db.query('DELETE FROM photos WHERE id = $1 RETURNING filename', [r.photo_id]);
-        if (p) await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
+        if (p) await deletePhoto(p.filename);
       }
       if (r.reported_id) await refreshOnboarded(db, r.reported_id);
       if (action === 'remover_foto' && r.reported_id) await notifyPhotoRemoved(app, r.reported_id, reason);

@@ -5,9 +5,8 @@
 //   DELETE FROM users WHERE email LIKE '%@demo.laco';
 import { TERMS_VERSION } from './privacy.js';
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
 import sharp from 'sharp';
-import { config } from './config.js';
+import { savePhoto } from './storage.js';
 import { createPool } from './db.js';
 import { migrate } from './migrate.js';
 
@@ -47,7 +46,7 @@ for (const [i, [name, gender, interested]] of NAMES.entries()) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="864" height="1080"><rect width="100%" height="100%" fill="${color}"/>
     <circle cx="432" cy="420" r="170" fill="#ffffff" fill-opacity=".85"/>
     <ellipse cx="432" cy="980" rx="320" ry="330" fill="#ffffff" fill-opacity=".85"/></svg>`;
-  await sharp(Buffer.from(svg)).webp({ quality: 70 }).toFile(path.join(config.uploadsDir, filename));
+  await savePhoto(filename, await sharp(Buffer.from(svg)).webp({ quality: 70 }).toBuffer());
   await pool.query('INSERT INTO photos (user_id, position, filename) VALUES ($1, 0, $2)', [u.id, filename]);
   for (let q = 1; q <= 15; q++) {
     if ((q + i) % 3 === 0) continue;
