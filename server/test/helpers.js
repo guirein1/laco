@@ -5,6 +5,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 process.env.LACO_MAIL = 'memoria';
+// Os testes antigos não passam pela verificação de idade; idade.test.js liga de novo.
+process.env.AGE_VERIFICATION ??= 'desligada';
 process.env.TEST_DATABASE_URL ??= 'postgres://laco:laco@localhost:5432/laco_teste';
 process.env.UPLOADS_DIR = await mkdtemp(path.join(tmpdir(), 'laco-fotos-'));
 

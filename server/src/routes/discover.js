@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sugestões do dia, curtidas e "agora não".
+import { config } from '../config.js';
 import { LIMITS, buildDailyBatch, intentsCompatible } from '../matching.js';
 import { loadCards } from '../profiles.js';
 import { ageFrom, distanceKm, fail, normCity, pairKey, today, uuid } from '../util.js';
@@ -22,6 +23,7 @@ export async function findCandidates(db, me, day) {
        (SELECT count(*)::int FROM suggestions s WHERE s.target_id = u.id AND s.day > $2::date - 7) AS exposure_7d
      FROM users u
      WHERE u.id <> $1 AND u.status = 'active' AND u.onboarded
+       AND (u.age_verified_at IS NOT NULL OR NOT $9)
        AND u.last_seen_at > now() - make_interval(days => $3)
        AND u.gender = ANY($4::text[]) AND $5 = ANY(u.interested_in)
        AND date_part('year', age(u.birthdate)) BETWEEN $6 AND $7
@@ -30,7 +32,8 @@ export async function findCandidates(db, me, day) {
        AND NOT EXISTS (SELECT 1 FROM likes l WHERE l.from_id = $1 AND l.to_id = u.id)
        AND NOT EXISTS (SELECT 1 FROM passes p WHERE (p.from_id = $1 AND p.to_id = u.id) OR (p.from_id = u.id AND p.to_id = $1))
        AND NOT EXISTS (SELECT 1 FROM matches m WHERE (m.user_a = $1 AND m.user_b = u.id) OR (m.user_b = $1 AND m.user_a = u.id))`,
-    [me.id, day, LIMITS.dias_inativo, me.interested_in, me.gender, me.age_min, me.age_max, myAge]);
+    [me.id, day, LIMITS.dias_inativo, me.interested_in, me.gender, me.age_min, me.age_max, myAge,
+     config.ageVerification === 'manual']);
 
   return rows.filter((c) => {
     // modo discreto: só aparece para quem a pessoa já curtiu

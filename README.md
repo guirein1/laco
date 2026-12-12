@@ -87,11 +87,27 @@ Testes (precisam de um banco PostgreSQL vazio só para eles):
 TEST_DATABASE_URL=postgres://laco:laco@localhost:5432/laco_teste npm test
 ```
 
+## Verificação de idade
+
+O ECA Digital (Lei 15.211/2025, art. 9º) proíbe a autodeclaração de idade, e o [guia da ANPD sobre aferição de idade](https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia-mecanismos-de-afericao-de-idade.pdf/@@display-file/file) pede verificação antes do acesso em serviços de risco alto, como um app de encontros. Por isso, depois de montar o perfil, a pessoa só usa o app com a idade confirmada:
+
+1. Envia a foto de um documento oficial com foto (RG, CIN, CNH ou passaporte).
+2. Envia uma selfie cumprindo um desafio aleatório (um número escrito num papel e um gesto), que serve de prova de vida.
+3. Alguém da moderação compara rosto, desafio e documento em **Conta > Verificações de idade** e digita a data de nascimento que está no documento. Essa data substitui a declarada. Se for menor de 18, a conta é suspensa.
+
+Sem custo por verificação e sem mandar documento para terceiros. As imagens ficam cifradas (AES-256-GCM) numa pasta separada das fotos de perfil e são apagadas assim que a decisão é tomada; tentativas abandonadas somem em 7 dias. Fica só o resultado, a data e quem decidiu. Ninguém aprova a própria verificação.
+
+Configure no `.env`:
+
+- `AGE_CHECK_KEY`: chave que cifra as imagens. Gere com `openssl rand -base64 32` e guarde junto do backup (sem ela as imagens pendentes não abrem). Obrigatória fora do modo dev.
+- `AGE_VERIFICATION=desligada`: só para desenvolvimento ou instância fechada de teste.
+
+Se você é a única pessoa da moderação, outra pessoa precisa aprovar a sua verificação, ou você registra a sua no banco: `UPDATE users SET age_verified_at = now(), age_verified_method = 'manual_admin' WHERE email = 'voce@exemplo.com';`
+
 ## O que ainda não está no MVP
 
 Ficou de fora de propósito, para a próxima fase:
 
-- **Verificação de idade e rosto.** O cadastro aceita a data de nascimento declarada. O ECA Digital exige verificação de verdade, então **isso precisa entrar antes de qualquer lançamento público**.
 - **Criptografia ponta a ponta no chat.** Hoje as mensagens ficam no servidor, protegidas só pelo HTTPS. O plano é usar um protocolo padrão (MLS ou Signal).
 - **Plano de encontro** (compartilhar com contato de confiança e check-in) e **feedback pós-encontro**.
 - **Login por SMS**, notificações push e app nativo Android.
@@ -100,7 +116,7 @@ Ficou de fora de propósito, para a próxima fase:
 
 ## Produção
 
-Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, backup do volume `db` e do volume `uploads`, e a verificação de idade.
+Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, backup do volume `db` e do volume `uploads`, e `AGE_CHECK_KEY` definida (verificação de idade ligada).
 
 ## Licença
 

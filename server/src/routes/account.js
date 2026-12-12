@@ -3,6 +3,7 @@
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
+import { deleteCheckFiles } from './age.js';
 import { fail, SESSION_COOKIE } from '../util.js';
 
 export default async function accountRoutes(app) {
@@ -32,6 +33,7 @@ export default async function accountRoutes(app) {
       conversas: await q('SELECT id, user_a, user_b, created_at, closed_at FROM matches WHERE user_a = $1 OR user_b = $1'),
       mensagens_enviadas: await q('SELECT match_id, body, created_at FROM messages WHERE sender_id = $1'),
       bloqueios: await q('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = $1'),
+      verificacoes_de_idade: await q('SELECT status, created_at, submitted_at, reviewed_at, reason FROM age_checks WHERE user_id = $1'),
       denuncias_feitas: await q('SELECT reported_id, reason, details, created_at, status, resolution FROM reports WHERE reporter_id = $1'),
     };
     reply.header('Content-Disposition', 'attachment; filename="meus-dados-laco.json"');
@@ -41,8 +43,10 @@ export default async function accountRoutes(app) {
   app.delete('/eu', { preHandler: app.requireUser }, async (req, reply) => {
     if (req.body?.confirmar !== 'APAGAR') fail(400, 'Para apagar, confirme digitando APAGAR.');
     const { rows: photos } = await db.query('SELECT filename FROM photos WHERE user_id = $1', [req.user.id]);
+    const { rows: checks } = await db.query('SELECT doc_file, selfie_file FROM age_checks WHERE user_id = $1', [req.user.id]);
     await db.query('DELETE FROM users WHERE id = $1', [req.user.id]);
     for (const p of photos) await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
+    await deleteCheckFiles(checks);
     app.hub.closeUser(req.user.id);
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };

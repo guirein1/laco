@@ -13,6 +13,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 const routes = {
   '': home, entrar: entrar, perfil: perfil, hoje: hoje, curtidas: curtidas,
   conversas: conversas, conversa: conversa, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
+  verificacao: verificacao, verificacoes: verificacoes,
 };
 
 async function route() {
@@ -23,6 +24,8 @@ async function route() {
     if (!['entrar', 'algoritmo', ''].includes(name)) await ensureMe();
     if (me?.status === 'suspended' && name !== 'conta') return suspensa();
     if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar'].includes(name) && !(me.admin && name === 'moderacao')) return go('perfil');
+    if (me?.perfil_completo && !me.idade_verificada && !['verificacao', 'perfil', 'conta', 'algoritmo', 'entrar'].includes(name)
+      && !(me.admin && ['moderacao', 'verificacoes'].includes(name))) return go('verificacao');
     updateNav(name);
     await view(arg);
   } catch (err) {
@@ -44,7 +47,7 @@ async function ensureMe(force = false) {
 
 function updateNav(name) {
   const nav = document.getElementById('nav');
-  nav.hidden = !me || !me.perfil_completo || me.status === 'suspended';
+  nav.hidden = !me || !me.perfil_completo || !me.idade_verificada || me.status === 'suspended';
   const tab = name === 'conversa' ? 'conversas' : name;
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('ativo', a.dataset.tab === tab);
 }
@@ -389,7 +392,8 @@ async function conta() {
     h('section.card', h('h2', 'Seus dados'),
       h('a.botao.secundario', { href: '/api/eu/exportar', download: 'meus-dados-laco.json' }, 'Baixar todos os meus dados'),
       h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas')),
-    me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias')),
+    me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias'),
+      h('a.botao.secundario', { href: '#/verificacoes' }, 'Verificações de idade')),
     h('div.acoes', sairBtn, apagarBtn));
 }
 
@@ -460,4 +464,56 @@ async function moderacao(status = 'aberta') {
     recursos.map((u) => h('section.card', h('h2', u.nome || u.email), h('p.pequeno', 'Motivo da suspensão: ', u.motivo), h('blockquote', u.recurso),
       h('div.acoes', decide(`/moderacao/recursos/${u.id}`, 'negar', 'Manter suspensão', 'secundario'),
         decide(`/moderacao/recursos/${u.id}`, 'aceitar', 'Reativar conta', '')))));
+}
+
+// ---------- verificação de idade (ECA Digital) ----------
+async function verificacao() {
+  const v = await api.get('/verificacao-idade');
+  if (!v.exigida || v.verificada) { await ensureMe(true); return go('hoje'); }
+  const voltar = h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Conta' }, '←'), h('h1', 'Confirme sua idade'));
+  if (v.status === 'pendente') {
+    return render(voltar, h('section.card', h('h2', 'Recebemos, obrigado!'),
+      h('p', `Uma pessoa da moderação vai conferir em até ${v.prazo_horas} horas. Assim que aprovar, o app libera sozinho.`),
+      h('p.pequeno', 'As imagens ficam cifradas e são apagadas assim que a conferência termina.'),
+      h('button.secundario', { onclick: route }, 'Ver se já foi aprovado')));
+  }
+  const envio = (tipo, titulo, dica, feito) => h('section.card', h('h2', feito ? `✓ ${titulo}` : titulo), h('p.pequeno', dica),
+    h('label.botao' + (feito ? '.secundario' : ''), feito ? 'Enviar outra' : 'Escolher ou tirar foto',
+      h('input', { type: 'file', accept: 'image/*', capture: tipo === 'selfie' ? 'user' : 'environment', hidden: true, onchange: async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        toast('Enviando…');
+        try { await api.upload(`/verificacao-idade/${tipo}`, file); route(); } catch (err) { toast(err.message); }
+      } })));
+  render(voltar,
+    h('section.card', h('p', 'A lei (ECA Digital) exige confirmar que todo mundo aqui é maior de 18 anos. Declarar a data de nascimento não basta.'),
+      h('p.pequeno', 'Só a moderação vê as imagens, que ficam cifradas e são apagadas depois da conferência. Guardamos apenas o resultado e a data.')),
+    v.motivo_recusa_anterior && h('section.card.prioridade', h('h2', 'A última tentativa foi recusada'), h('p', v.motivo_recusa_anterior)),
+    envio('documento', '1. Documento com foto', 'RG, CIN, CNH ou passaporte. A data de nascimento e o rosto precisam estar legíveis.', v.documento_enviado),
+    envio('selfie', '2. Selfie com o desafio', v.desafio, v.selfie_enviada));
+}
+
+async function verificacoes() {
+  const fila = await api.get('/moderacao/verificacoes');
+  const decidir = (v, body) => async () => {
+    if (body.acao === 'aprovar' && !body.nascimento()) return toast('Digite a data de nascimento do documento.');
+    const payload = body.acao === 'aprovar' ? { acao: 'aprovar', nascimento: body.nascimento() } : { acao: 'recusar', motivo: window.prompt('Motivo da recusa (a pessoa vai ler):') };
+    if (payload.acao === 'recusar' && !payload.motivo) return;
+    try { const r = await api.post(`/moderacao/verificacoes/${v.id}`, payload); toast(r.status === 'menor_de_idade' ? 'Menor de idade: conta suspensa.' : 'Decisão registrada.'); verificacoes(); } catch (e) { toast(e.message); }
+  };
+  render(h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Voltar' }, '←'), h('h1', 'Verificações de idade')),
+    h('p.pequeno', 'Confira: o rosto da selfie é o do documento, a selfie cumpre o desafio, e o documento parece original. Para aprovar, digite a data de nascimento que está NO DOCUMENTO.'),
+    fila.length === 0 && h('p.pequeno', 'Nenhuma verificação pendente.'),
+    fila.map((v) => {
+      const nasc = h('input', { type: 'date' });
+      const atrasada = new Date(v.prazo) < new Date();
+      return h('section.card', { class: atrasada ? 'prioridade' : '' },
+        h('h2', v.nome, atrasada && h('span.etiqueta', 'Prazo vencido')),
+        h('p.pequeno', `Enviada ${new Date(v.enviada_em).toLocaleString('pt-BR')} · declarou nascer em ${new Date(v.nascimento_declarado).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · ${v.recusas_anteriores} recusa(s) antes`),
+        h('p', h('strong', 'Desafio: '), v.desafio),
+        h('div.linha', h('img', { src: `/api/moderacao/verificacoes/${v.id}/documento`, alt: 'Documento', style: 'max-width:48%' }),
+          h('img', { src: `/api/moderacao/verificacoes/${v.id}/selfie`, alt: 'Selfie', style: 'max-width:48%' })),
+        h('label', 'Data de nascimento no documento', nasc),
+        h('div.acoes', h('button.secundario', { onclick: decidir(v, { acao: 'recusar' }) }, 'Recusar'),
+          h('button', { onclick: decidir(v, { acao: 'aprovar', nascimento: () => nasc.value }) }, 'Aprovar')));
+    }));
 }

@@ -29,6 +29,7 @@ export default async function profileRoutes(app) {
       motivo_suspensao: u.suspended_reason,
       recurso_enviado: Boolean(u.appeal_at),
       perfil_completo: u.onboarded,
+      idade_verificada: Boolean(u.age_verified_at) || config.ageVerification === 'desligada',
       nome: u.display_name,
       nascimento: u.birthdate,
       genero: u.gender,
@@ -59,8 +60,8 @@ export default async function profileRoutes(app) {
       birthdate = b.nascimento;
     }
     if (!birthdate) fail(400, 'Informe a data de nascimento.');
-    // TODO(ECA Digital): autodeclaração não basta para instâncias públicas.
-    // O módulo de verificação de idade entra antes do lançamento.
+    // A data declarada é só o primeiro filtro: a verificação com documento (routes/age.js)
+    // libera o uso e substitui esta data pela do documento.
     const age = ageFrom(birthdate);
     if (age < 18) fail(403, 'O Laço é só para maiores de 18 anos.');
     if (age > 110) fail(400, 'Data de nascimento inválida.');
