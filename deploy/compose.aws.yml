@@ -1,0 +1,17 @@
+# Teste na AWS: Caddy na frente com HTTPS. App e Mailpit só escutam em 127.0.0.1
+# (via LACO_PORT/MAILPIT_PORT no .env), então só o Caddy fica exposto.
+# Uso: docker compose -f docker-compose.yml -f deploy/compose.aws.yml up -d --build
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app, mailpit]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  caddy:

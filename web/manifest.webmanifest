@@ -1,0 +1,11 @@
+{
+  "name": "Laço",
+  "short_name": "Laço",
+  "description": "App de relacionamento aberto, sem cobranças escondidas.",
+  "lang": "pt-BR",
+  "start_url": "/#/hoje",
+  "display": "standalone",
+  "background_color": "#fbf7f4",
+  "theme_color": "#b3364a",
+  "icons": [{ "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

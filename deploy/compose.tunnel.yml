@@ -1,0 +1,11 @@
+# Teste em máquina própria: link público HTTPS grátis via Cloudflare quick tunnel (sem conta).
+# O endereço *.trycloudflare.com muda a cada reinício do serviço tunnel; veja com:
+#   docker compose logs tunnel | grep trycloudflare
+# App e Mailpit não ficam expostos na internet: só o túnel chega no app.
+# Uso: docker compose -f docker-compose.yml -f deploy/compose.tunnel.yml up -d --build
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on: [app]
+    command: tunnel --no-autoupdate --url http://app:3000

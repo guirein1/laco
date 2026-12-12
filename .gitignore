@@ -1,0 +1,19 @@
+node_modules/
+data/
+
+# Segredos e configuração local: nunca publique
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+deploy/Caddyfile
+
+# Material interno, fora do repositório público
+estrategia/
+
+# Sistema e editores
+.DS_Store
+*.log
+.vscode/
+.idea/

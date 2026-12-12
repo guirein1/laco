@@ -1,0 +1,48 @@
+# Laço: tudo o que uma instância precisa, com um comando.
+#   cp .env.example .env   (e ajuste)
+#   docker compose up -d
+# App: http://localhost:3000   E-mails de teste (Mailpit): http://localhost:8025
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: laco
+      POSTGRES_USER: laco
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-laco}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laco -d laco"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://laco:${POSTGRES_PASSWORD:-laco}@db:5432/laco
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+    ports:
+      - "${LACO_PORT:-3000}:3000"
+    volumes:
+      - uploads:/data/uploads
+
+  # Caixa de e-mail falsa para desenvolvimento: os códigos de login aparecem aqui.
+  # Em produção, configure SMTP_HOST etc. no .env e remova este serviço.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+
+volumes:
+  db:
+  uploads:

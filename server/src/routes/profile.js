@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { unlink, stat } from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import { config } from '../config.js';
+import { photoUrl, refreshOnboarded } from '../profiles.js';
+import { ageFrom, fail, roundCoord } from '../util.js';
+
+const GENDERS = ['mulher', 'homem', 'nao_binario'];
+const INTENTS = ['serio', 'casual', 'amizade', 'descobrindo'];
+const MAX_PHOTOS = 6;
+
+export default async function profileRoutes(app) {
+  const db = app.db;
+
+  app.get('/perguntas', async () => (await db.query('SELECT id, text AS texto, options AS opcoes FROM questions ORDER BY id')).rows);
+
+  app.get('/eu', { preHandler: app.requireUser }, async (req) => {
+    const u = req.user;
+    const photos = (await db.query('SELECT id, filename FROM photos WHERE user_id = $1 ORDER BY position', [u.id])).rows;
+    const answers = (await db.query('SELECT question_id, option, important FROM answers WHERE user_id = $1', [u.id])).rows;
+    return {
+      id: u.id,
+      email: u.email,
+      admin: u.is_admin,
+      status: u.status,
+      motivo_suspensao: u.suspended_reason,
+      recurso_enviado: Boolean(u.appeal_at),
+      perfil_completo: u.onboarded,
+      nome: u.display_name,
+      nascimento: u.birthdate,
+      genero: u.gender,
+      interesse: u.interested_in,
+      intencao: u.intent,
+      bio: u.bio,
+      cidade: u.city,
+      tem_localizacao: u.lat != null,
+      idade_min: u.age_min,
+      idade_max: u.age_max,
+      distancia_max_km: u.max_distance_km,
+      discreto: u.discreet,
+      fotos: photos.map((p) => ({ id: p.id, url: photoUrl(p.filename) })),
+      respostas: answers.map((a) => ({ pergunta_id: a.question_id, opcao: a.option, importante: a.important })),
+    };
+  });
+
+  app.put('/eu/perfil', { preHandler: app.requireUser }, async (req) => {
+    const b = req.body || {};
+    const u = req.user;
+    const name = String(b.nome ?? u.display_name ?? '').trim();
+    if (!name || name.length > 40) fail(400, 'Nome deve ter entre 1 e 40 caracteres.');
+
+    let birthdate = u.birthdate;
+    if (b.nascimento !== undefined) {
+      if (u.birthdate && u.birthdate !== b.nascimento) fail(400, 'A data de nascimento não pode ser alterada depois do cadastro.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.nascimento || '')) fail(400, 'Data de nascimento inválida.');
+      birthdate = b.nascimento;
+    }
+    if (!birthdate) fail(400, 'Informe a data de nascimento.');
+    // TODO(ECA Digital): autodeclaração não basta para instâncias públicas.
+    // O módulo de verificação de idade entra antes do lançamento.
+    const age = ageFrom(birthdate);
+    if (age < 18) fail(403, 'O Laço é só para maiores de 18 anos.');
+    if (age > 110) fail(400, 'Data de nascimento inválida.');
+
+    const gender = b.genero ?? u.gender;
+    if (!GENDERS.includes(gender)) fail(400, 'Gênero inválido.');
+    const interested = b.interesse ?? u.interested_in;
+    if (!Array.isArray(interested) || interested.length === 0 || !interested.every((g) => GENDERS.includes(g))) {
+      fail(400, 'Escolha por quem você tem interesse.');
+    }
+    const intent = b.intencao ?? u.intent;
+    if (!INTENTS.includes(intent)) fail(400, 'Intenção inválida.');
+    const bio = String(b.bio ?? u.bio ?? '').trim().slice(0, 500);
+    const city = String(b.cidade ?? u.city ?? '').trim().slice(0, 80);
+    if (!city) fail(400, 'Informe sua cidade.');
+    const ageMin = Math.max(18, Number(b.idade_min ?? u.age_min));
+    const ageMax = Math.min(99, Number(b.idade_max ?? u.age_max));
+    if (!(ageMin <= ageMax)) fail(400, 'Faixa de idade inválida.');
+    const maxKm = Math.min(500, Math.max(1, Number(b.distancia_max_km ?? u.max_distance_km)));
+    const discreet = Boolean(b.discreto ?? u.discreet);
+
+    let lat = u.lat, lon = u.lon;
+    if (b.localizacao === null) { lat = null; lon = null; }
+    else if (b.localizacao) { lat = roundCoord(b.localizacao.lat); lon = roundCoord(b.localizacao.lon); }
+
+    await db.query(
+      `UPDATE users SET display_name=$2, birthdate=$3, gender=$4, interested_in=$5, intent=$6, bio=$7, city=$8,
+        age_min=$9, age_max=$10, max_distance_km=$11, discreet=$12, lat=$13, lon=$14 WHERE id=$1`,
+      [u.id, name, birthdate, gender, interested, intent, bio, city, ageMin, ageMax, maxKm, discreet, lat, lon]);
+    await refreshOnboarded(db, u.id);
+    return { ok: true };
+  });
+
+  app.put('/eu/respostas', { preHandler: app.requireUser }, async (req) => {
+    const list = Array.isArray(req.body?.respostas) ? req.body.respostas : fail(400, 'Lista de respostas inválida.');
+    const questions = new Map((await db.query('SELECT id, options FROM questions')).rows.map((q) => [q.id, q]));
+    await db.query('DELETE FROM answers WHERE user_id = $1', [req.user.id]);
+    for (const a of list) {
+      const q = questions.get(Number(a.pergunta_id));
+      if (!q || !Number.isInteger(a.opcao) || a.opcao < 0 || a.opcao >= q.options.length) continue;
+      await db.query('INSERT INTO answers (user_id, question_id, option, important) VALUES ($1,$2,$3,$4)',
+        [req.user.id, q.id, a.opcao, Boolean(a.importante)]);
+    }
+    return { ok: true };
+  });
+
+  app.post('/eu/fotos', { preHandler: app.requireUser }, async (req) => {
+    const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM photos WHERE user_id = $1', [req.user.id]);
+    if (n >= MAX_PHOTOS) fail(400, `Máximo de ${MAX_PHOTOS} fotos.`);
+    const file = await req.file();
+    if (!file) fail(400, 'Envie uma imagem.');
+    const input = await file.toBuffer();
+    const filename = `${randomUUID()}.webp`;
+    try {
+      // Comprime (app leve para celular de entrada) e remove metadados,
+      // inclusive a localização GPS que muitas fotos de celular carregam.
+      await sharp(input, { limitInputPixels: 50_000_000 })
+        .rotate()
+        .resize({ width: 1080, height: 1350, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 78 })
+        .toFile(path.join(config.uploadsDir, filename));
+    } catch {
+      fail(400, 'Não consegui ler essa imagem. Tente JPG, PNG ou WebP.');
+    }
+    const { rows: [p] } = await db.query(
+      'INSERT INTO photos (user_id, position, filename) VALUES ($1, $2, $3) RETURNING id', [req.user.id, n, filename]);
+    await refreshOnboarded(db, req.user.id);
+    return { id: p.id, url: photoUrl(filename) };
+  });
+
+  app.delete('/eu/fotos/:id', { preHandler: app.requireUser }, async (req) => {
+    const { rows: [p] } = await db.query('DELETE FROM photos WHERE id = $1 AND user_id = $2 RETURNING filename',
+      [req.params.id, req.user.id]);
+    if (!p) fail(404, 'Foto não encontrada.');
+    await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
+    await db.query(
+      `UPDATE photos SET position = sub.rn - 1 FROM (
+         SELECT id, row_number() OVER (ORDER BY position) AS rn FROM photos WHERE user_id = $1) sub
+       WHERE photos.id = sub.id`, [req.user.id]);
+    await refreshOnboarded(db, req.user.id);
+    return { ok: true };
+  });
+
+  // Fotos só para quem está logado e não foi bloqueado pelo dono da foto
+  app.get('/fotos/:file', { preHandler: app.requireUser }, async (req, reply) => {
+    const file = req.params.file;
+    if (!/^[0-9a-f-]{36}\.webp$/.test(file)) fail(404, 'Não encontrado.');
+    const { rows: [p] } = await db.query(
+      `SELECT p.user_id FROM photos p WHERE p.filename = $1
+         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = p.user_id AND b.blocked_id = $2)`,
+      [file, req.user.id]);
+    if (!p) fail(404, 'Não encontrado.');
+    const full = path.join(config.uploadsDir, file);
+    await stat(full).catch(() => fail(404, 'Não encontrado.'));
+    reply.header('Cache-Control', 'private, max-age=86400').type('image/webp');
+    return reply.send(createReadStream(full));
+  });
+}

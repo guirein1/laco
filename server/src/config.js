@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Configuração da instância. Tudo vem de variáveis de ambiente (veja .env.example).
+
+const env = process.env;
+const int = (v, d) => (v === undefined || v === '' ? d : Number.parseInt(v, 10));
+
+export const config = {
+  port: int(env.PORT, 3000),
+  host: env.HOST || '0.0.0.0',
+  databaseUrl: env.DATABASE_URL || 'postgres://laco:laco@localhost:5432/laco',
+  publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
+  uploadsDir: env.UPLOADS_DIR || new URL('../../data/uploads/', import.meta.url).pathname,
+  webDir: env.WEB_DIR || new URL('../../web/', import.meta.url).pathname,
+  // Em modo dev o código de login também aparece no log do servidor.
+  devMode: env.LACO_DEV === '1',
+  secureCookies: env.SECURE_COOKIES === '1',
+  smtp: {
+    host: env.SMTP_HOST || 'localhost',
+    port: int(env.SMTP_PORT, 1025),
+    secure: env.SMTP_SECURE === '1',
+    user: env.SMTP_USER || '',
+    pass: env.SMTP_PASS || '',
+    from: env.SMTP_FROM || 'Laço <nao-responda@laco.local>',
+  },
+  adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  instance: {
+    name: env.INSTANCE_NAME || 'Laço (instância local)',
+    admin: env.INSTANCE_ADMIN || 'Não informado',
+    dataLocation: env.INSTANCE_DATA_LOCATION || 'Servidor próprio da instância',
+    rulesUrl: env.INSTANCE_RULES_URL || '',
+    // AGPL: quem usa o serviço pela rede tem direito ao código-fonte da versão que roda aqui
+    sourceUrl: env.SOURCE_URL || '',
+  },
+  timezone: env.TZ_INSTANCE || 'America/Sao_Paulo',
+};

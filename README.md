@@ -1,0 +1,107 @@
+# Laço
+
+App de relacionamento brasileiro, aberto e centrado em quem usa. Poucas pessoas por dia, escolhidas com transparência, e nada do que aumenta a chance de match é vendido.
+
+Esta pasta é o **MVP (versão 0.1)**: um servidor e um app web leve que roda no navegador do celular (PWA, dá para "instalar" na tela inicial).
+
+## Subir com Docker
+
+Precisa de Docker com o Compose (v2.20 ou mais novo).
+
+```bash
+cp .env.example .env        # ajuste o que quiser; para testar, pode deixar como está
+docker compose up -d --build
+```
+
+- App: http://localhost:3000
+- Caixa de e-mail de teste (onde chegam os códigos de login): http://localhost:8025
+
+Para ver o app com gente dentro, crie perfis de demonstração na sua cidade:
+
+```bash
+docker compose exec app node src/seed-demo.js "Curitiba"
+```
+
+Depois entre com seu e-mail, monte o perfil com a mesma cidade e as sugestões aparecem. Para entrar como um perfil de demonstração, use o e-mail dele (ex.: `bruno.curitiba@demo.laco`) e pegue o código no Mailpit. Para apagar os perfis de demonstração:
+
+```bash
+docker compose exec db psql -U laco -c "DELETE FROM users WHERE email LIKE '%@demo.laco'"
+```
+
+Para ser moderador(a), coloque seu e-mail em `ADMIN_EMAILS` no `.env`, rode `docker compose up -d` e entre de novo. A fila fica em **Conta → Moderação**.
+
+Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`. A localização aproximada só funciona com HTTPS (ou em `localhost`).
+
+## O que o MVP faz
+
+| Área | O que tem |
+| --- | --- |
+| Cadastro | Login sem senha, por código de 6 dígitos no e-mail. Só maiores de 18. Ficha pública da instância antes de entrar. |
+| Perfil | Até 6 fotos (comprimidas e sem localização escondida), intenção (sério, casual, amizade, ainda descobrindo), 15 perguntas, faixa de idade e distância. |
+| Sugestões do dia | Até 8 por dia, uma de cada vez, cada uma com "Por que você está vendo esta pessoa?". Sem swipe. |
+| Curtidas | Curtir o perfil, uma foto ou uma resposta, com comentário. Quem te curtiu aparece para todo mundo, de graça. |
+| Conversas | No máximo 5 ativas. Encerrar com despedida pronta libera espaço e apaga a conversa dos dois lados. Tempo real por WebSocket. |
+| Alerta de golpe | Aviso para quem recebe quando a mensagem fala de Pix, dinheiro, investimento, link ou pede para ir para o WhatsApp. Não bloqueia nada. |
+| Segurança | Denúncia em dois toques com as mensagens anexadas, bloqueio, fotos só para quem está logado e não foi bloqueado. |
+| Moderação | Fila com prioridade para golpe, violência e menor de idade. Toda decisão exige motivo, que a pessoa vê. Recurso analisado depois. |
+| Seus dados | Pausar, modo discreto (só aparece para quem você curtiu), baixar tudo em JSON e apagar a conta em um passo. |
+| Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
+
+## O algoritmo
+
+Todo o algoritmo está em [`server/src/matching.js`](server/src/matching.js), num arquivo só, com os pesos no topo:
+
+1. **Filtros mútuos**: gênero e interesse, idade e intenção dos dois lados, distância dentro do raio dos dois (ou mesma cidade, sem localização), sem bloqueios, sem "agora não".
+2. **Pontuação**: respostas em comum (35%), mesma intenção (15%), distância (15%), a pessoa já curtiu você (20%) e justiça de exposição (15%). Ser curtido em geral pesa no máximo 4%.
+3. **Teto de exposição**: cada perfil aparece no máximo 30 vezes por dia, somando todo mundo. Quem apareceu pouco na semana ganha bônus.
+4. **Lote do dia**: as 8 melhores ficam guardadas com o porquê (os três fatores que mais pesaram).
+
+Nunca usa pagamento, tempo de tela, raça, renda ou semelhança de rosto.
+
+## Como o código está organizado
+
+```
+laco/
+├── docker-compose.yml   banco (PostgreSQL 17), app e Mailpit
+├── Dockerfile
+├── server/              Node 22 + Fastify (AGPLv3)
+│   ├── migrations/      esquema do banco
+│   ├── src/matching.js  algoritmo de sugestões
+│   ├── src/scam.js      alerta de golpe
+│   ├── src/routes/      API (auth, perfil, descoberta, chat, segurança, conta, moderação)
+│   └── test/            testes automáticos
+└── web/                 app web em JavaScript puro, sem build (GPLv3)
+```
+
+## Desenvolvimento sem Docker
+
+```bash
+cd server
+npm install
+DATABASE_URL=postgres://laco:laco@localhost:5432/laco LACO_DEV=1 npm start
+```
+
+Testes (precisam de um banco PostgreSQL vazio só para eles):
+
+```bash
+TEST_DATABASE_URL=postgres://laco:laco@localhost:5432/laco_teste npm test
+```
+
+## O que ainda não está no MVP
+
+Ficou de fora de propósito, para a próxima fase:
+
+- **Verificação de idade e rosto.** O cadastro aceita a data de nascimento declarada. O ECA Digital exige verificação de verdade, então **isso precisa entrar antes de qualquer lançamento público**.
+- **Criptografia ponta a ponta no chat.** Hoje as mensagens ficam no servidor, protegidas só pelo HTTPS. O plano é usar um protocolo padrão (MLS ou Signal).
+- **Plano de encontro** (compartilhar com contato de confiança e check-in) e **feedback pós-encontro**.
+- **Login por SMS**, notificações push e app nativo Android.
+- **Pareamento global estilo Gale-Shapley.** O MVP ranqueia por pessoa, com os dois lados filtrando um ao outro.
+- Fotos em armazenamento S3/MinIO, para rodar mais de um servidor.
+
+## Produção
+
+Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, backup do volume `db` e do volume `uploads`, e a verificação de idade.
+
+## Licença
+
+Servidor em [AGPL-3.0-or-later](LICENSE): quem oferece o Laço modificado pela internet precisa publicar o código, inclusive o algoritmo. O app web em `web/` é GPL-3.0-or-later. Contribuições com `Signed-off-by` (DCO).

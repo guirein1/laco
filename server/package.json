@@ -1,0 +1,26 @@
+{
+  "name": "laco-server",
+  "version": "0.1.0",
+  "description": "Servidor do Laço: app de relacionamento aberto e centrado no usuário",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/index.js",
+    "migrate": "node src/migrate.js",
+    "seed": "node src/seed-demo.js",
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "fastify": "^5.12.9",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
+  }
+}
