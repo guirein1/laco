@@ -121,7 +121,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
    - Pareamento global estilo Gale-Shapley, só quando houver escala.
    - Fotos em S3/MinIO, quando houver mais de um servidor.
    - Acessibilidade, e gênero e orientação mais inclusivos. Feito (primeira rodada; falta testar com leitor de tela de verdade).
-   - Métricas que respeitam quem usa (agregadas, sem rastreio individual).
+   - Métricas que respeitam quem usa (agregadas, sem rastreio individual). Feito: `/api/instancia/numeros` e a tela "Como escolhemos".
    - Apoio voluntário via Pix, sem vender vantagem.
 
 ## Privacidade e LGPD

@@ -526,7 +526,9 @@ function suspensa() {
 }
 
 async function algoritmo() {
-  const a = await api.get('/instancia/algoritmo');
+  const [a, n] = await Promise.all([api.get('/instancia/algoritmo'), api.get('/instancia/numeros')]);
+  const num = (v, suf = '') => (v == null ? `menos de ${n.minimo_para_mostrar}${suf ? ' respostas' : ''}` : `${v}${suf}`);
+  const u = n.ultimos_30_dias;
   const nomes = { compatibilidade: 'Respostas em comum', intencao: 'Mesma intenção', distancia: 'Distância', interesse_mutuo: 'A pessoa já curtiu você', justica: 'Justiça de exposição' };
   render(h('header.topo', h('a', { href: me ? '#/hoje' : '#/entrar', 'aria-label': 'Voltar' }, '←'), h('h1', 'Como escolhemos')),
     h('section.card', h('p', 'O código do algoritmo é aberto. Estes são os pesos que esta instância usa agora (versão ', a.versao, ').'),
@@ -536,7 +538,19 @@ async function algoritmo() {
     h('section.card', h('h2', 'Limites'), h('ul',
       h('li', `Até ${a.limites.sugestoes_por_dia} sugestões por dia`),
       h('li', `Até ${a.limites.conversas_ativas_max} conversas ativas ao mesmo tempo`),
-      h('li', `Cada perfil aparece no máximo ${a.limites.teto_exposicao_dia} vezes por dia, somando todo mundo`))));
+      h('li', `Cada perfil aparece no máximo ${a.limites.teto_exposicao_dia} vezes por dia, somando todo mundo`))),
+    h('section.card', h('h2', 'Números desta instância'),
+      h('p.pequeno', 'Medimos se o app ajuda, não quanto tempo você passa nele. Só contagens do servidor inteiro; números pequenos ficam escondidos para não apontar ninguém.'),
+      h('div.ficha', h('dl',
+        h('dt', 'Pessoas ativas na semana'), h('dd', num(n.pessoas_ativas_7_dias)),
+        h('dt', 'Conversas iniciadas (30 dias)'), h('dd', num(u.conversas_iniciadas)),
+        h('dt', 'Conversas encerradas (30 dias)'), h('dd', num(u.conversas_encerradas)),
+        h('dt', 'Encontros que aconteceram'), h('dd', num(u.encontros_que_aconteceram_pct, '%')),
+        h('dt', 'Se sentiram seguros no encontro'), h('dd', num(u.se_sentiram_seguros_pct, '%')),
+        h('dt', 'Denúncias decididas no prazo'), h('dd', num(u.denuncias_no_prazo_pct, '%')),
+        h('dt', 'Mediana até a decisão'), h('dd', u.horas_ate_decisao_mediana == null ? num(null) : `${u.horas_ate_decisao_mediana} h`),
+        h('dt', 'Denúncias na fila agora'), h('dd', String(n.denuncias_na_fila)))),
+      h('h3', 'O que não medimos'), h('ul', n.o_que_nao_medimos.map((t) => h('li', t)))));
 }
 
 const ACOES_REGISTRO = {
