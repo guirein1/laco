@@ -471,6 +471,7 @@ async function conta() {
   const sairBtn = h('button.secundario', 'Sair');
   sairBtn.onclick = busy(sairBtn, async () => { await api.post('/sair'); me = null; stopLive?.(); stopLive = null; go('entrar'); });
 
+  const inst = await api.get('/instancia').catch(() => null);
   render(h('h1', 'Conta'),
     h('section.card', h('h2', me.nome), h('p.pequeno', me.email), h('a.botao', { href: '#/perfil' }, 'Editar perfil')),
     h('section.card', h('h2', 'Privacidade'),
@@ -484,9 +485,25 @@ async function conta() {
       me.consentimento.dados_sensiveis_em ? retirarBtn() : h('a.botao', { href: '#/consentimento' }, 'Autorizar'),
       h('p', h('a', { href: '/privacidade.html' }, 'Política de privacidade'), ' · ', h('a', { href: '/termos.html' }, 'Termos de uso'),
         ' · ', h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas'))),
+    inst?.apoio && apoioCard(inst.apoio),
     me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias'),
       h('a.botao.secundario', { href: '#/verificacoes' }, 'Verificações de idade')),
     h('div.acoes', sairBtn, apagarBtn));
+}
+
+// Apoio voluntário: só a chave e o código do Pix. O app não fica sabendo quem pagou.
+function apoioCard(apoio) {
+  const copiar = (texto, msg) => async () => {
+    try { await navigator.clipboard.writeText(texto); toast(msg); } catch { toast('Não consegui copiar. Selecione o texto e copie.'); }
+  };
+  return h('section.card', h('h2', 'Apoiar este Laço'),
+    h('p', 'O app não tem anúncios nem plano pago. Se quiser ajudar a pagar o servidor, mande um Pix do valor que quiser.'),
+    h('p.pequeno', apoio.regra),
+    apoio.pix.recebedor && h('p.pequeno', 'Recebedor: ', apoio.pix.recebedor),
+    h('p', h('strong', 'Chave: '), h('code', apoio.pix.chave)),
+    h('div.acoes',
+      h('button.secundario', { type: 'button', onclick: copiar(apoio.pix.chave, 'Chave Pix copiada.') }, 'Copiar chave'),
+      h('button', { type: 'button', onclick: copiar(apoio.pix.copia_e_cola, 'Código copiado. Cole no app do seu banco, em Pix copia e cola.') }, 'Copiar Pix copia e cola')));
 }
 
 function retirarBtn() {

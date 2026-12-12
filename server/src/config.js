@@ -39,6 +39,10 @@ export const config = {
     dpoEmail: env.INSTANCE_DPO_EMAIL || '',
     // AGPL: quem usa o serviço pela rede tem direito ao código-fonte da versão que roda aqui
     sourceUrl: env.SOURCE_URL || '',
+    // Apoio voluntário via Pix (opcional). Vazio = a tela de apoio não aparece.
+    pixKey: env.INSTANCE_PIX_KEY || '',
+    pixName: env.INSTANCE_PIX_NAME || '',
+    pixCity: env.INSTANCE_PIX_CITY || '',
   },
   // Conta sem login por tantos dias é apagada (0 = nunca)
   inactiveAccountDays: int(env.INACTIVE_ACCOUNT_DAYS, 730),
