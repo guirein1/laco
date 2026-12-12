@@ -1,0 +1,49 @@
+# Operação: backup criptografado, monitor com alertas e logs com rotação.
+# Uso (junto com o túnel, por exemplo):
+#   docker compose -f docker-compose.yml -f deploy/compose.tunnel.yml -f deploy/compose.ops.yml up -d --build
+# Configure antes as variáveis RESTIC_*, BACKUP_PING_URL e MONITOR_PING_URL no .env. Guia: deploy/OPERACAO.md
+x-logs: &logs
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    <<: *logs
+  app:
+    <<: *logs
+  mailpit:
+    <<: *logs
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-laco}
+      RESTIC_CACHE_DIR: /cache
+    entrypoint: ["sh", "-c", "apk add --no-cache -q restic curl && exec sh /backup.sh"]
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - uploads:/uploads:ro
+      - restic-cache:/cache
+    <<: *logs
+
+  monitor:
+    image: curlimages/curl:latest
+    restart: unless-stopped
+    depends_on: [app]
+    env_file:
+      - path: .env
+        required: false
+    entrypoint: ["sh", "/monitor.sh"]
+    volumes:
+      - ./deploy/monitor.sh:/monitor.sh:ro
+    <<: *logs
+
+volumes:
+  restic-cache:

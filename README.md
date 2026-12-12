@@ -112,7 +112,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
 1. **LGPD.** Política de privacidade e termos de uso em pt-BR, consentimento específico para dados sensíveis (gênero, interesse e intenção revelam vida sexual), direitos do titular (exportar, corrigir, apagar, retirar consentimento), prazos de retenção aplicados pelo servidor, encarregado (DPO) publicado e minimização de dados. Os textos jurídicos precisam de revisão de advogado antes do lançamento.
 2. **Verificação de idade (ECA Digital).** Feito: documento e selfie com revisão humana (veja acima).
 3. **Moderação de verdade.** Feito: detecção local de nudez, foto repetida e golpe em massa, fila com prazo e registro de decisões.
-4. **Operação.** Backups fora do servidor, monitoramento com alertas e e-mail transacional de verdade (SPF, DKIM, DMARC).
+4. **Operação.** Feito: backup criptografado fora do servidor, monitor com alertas e e-mail transacional de verdade. Guia em [`deploy/OPERACAO.md`](deploy/OPERACAO.md).
 5. **Plano de encontro.** Feito: contato de confiança com link, check-in, alerta e "nos encontramos?".
 6. **O resto, sem pressa:**
    - Criptografia ponta a ponta no chat, com protocolo padrão (MLS ou Signal).

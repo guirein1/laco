@@ -84,7 +84,16 @@ export async function buildApp({ pool, logger = true, nudity = nudityScore } = {
   await app.register(encontroRoutes, { prefix: '/api' });
   await app.register(ageRoutes, { prefix: '/api' });
 
-  app.get('/saude', async () => ({ ok: true }));
+  // Usado pelo healthcheck do Docker e pelo monitor: só responde ok se o banco também responde.
+  app.get('/saude', async (req, reply) => {
+    try {
+      await pool.query('SELECT 1');
+      return { ok: true };
+    } catch (err) {
+      req.log.error(err, 'saude: banco indisponível');
+      return reply.code(503).send({ ok: false, erro: 'Banco indisponível.' });
+    }
+  });
 
   // App web (PWA) servido pelo próprio servidor
   await app.register(fastifyStatic, { root: config.webDir, prefix: '/', index: 'index.html' });
