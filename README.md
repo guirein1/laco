@@ -115,14 +115,15 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
 3. **Moderação de verdade.** Feito: detecção local de nudez, foto repetida e golpe em massa, fila com prazo e registro de decisões.
 4. **Operação.** Feito: backup criptografado fora do servidor, monitor com alertas e e-mail transacional de verdade. Guia em [`deploy/OPERACAO.md`](deploy/OPERACAO.md).
 5. **Plano de encontro.** Feito: contato de confiança com link, check-in, alerta e "nos encontramos?".
-6. **O resto, sem pressa:**
-   - Criptografia ponta a ponta no chat, com protocolo padrão (MLS ou Signal).
-   - SMS só para verificação, nunca como login principal. Feito: confirmação opcional de telefone com envio plugável (`SMS_PROVIDER`: desligado, log ou webhook para um gateway seu), sem contratar provedor. O alerta do plano de encontro hoje vai por e-mail; mandar SMS ou WhatsApp ao contato exige um provedor pago.
-   - Pareamento global estilo Gale-Shapley, só quando houver escala.
-   - Fotos em S3/MinIO, quando houver mais de um servidor. Feito, opcional: `PHOTOS_STORAGE=s3` com `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY` e `S3_SECRET_KEY` (endereço no estilo caminho, bucket privado). O padrão continua sendo o disco. As imagens da verificação de idade ficam no disco, cifradas. Para mais de um servidor falta também trocar o tempo real (WebSocket) por LISTEN/NOTIFY do Postgres.
-   - Acessibilidade, e gênero e orientação mais inclusivos. Feito (primeira rodada; falta testar com leitor de tela de verdade).
-   - Métricas que respeitam quem usa (agregadas, sem rastreio individual). Feito: `/api/instancia/numeros` e a tela "Como escolhemos".
-   - Apoio voluntário via Pix, sem vender vantagem. Feito: `INSTANCE_PIX_KEY` no `.env` mostra chave e Pix copia e cola em Conta; o app não registra quem apoiou.
+6. **O resto.** Feito:
+   - Aviso para a pessoa quando a moderação remove uma foto dela, com o motivo.
+   - Gênero e orientação mais inclusivos (identidade em texto livre, pronomes, orientação opcional e escondida por padrão) e uma primeira rodada de acessibilidade (descrição de foto, foco, contraste de foco, reduzir movimento). Falta testar com leitor de tela de verdade.
+   - Métricas que respeitam quem usa: números agregados em `/api/instancia/numeros` e na tela "Como escolhemos", sem rastreio individual.
+   - Apoio voluntário via Pix, sem vender vantagem: `INSTANCE_PIX_KEY` no `.env` mostra chave e Pix copia e cola em Conta; o app não registra quem apoiou.
+   - SMS só para confirmar telefone, nunca para entrar, com envio plugável (`SMS_PROVIDER`: desligado, log ou webhook para um gateway seu). Nenhum provedor contratado.
+   - Fotos em S3/MinIO, opcional (`PHOTOS_STORAGE=s3`). O padrão continua sendo o disco.
+
+   Deixado para depois, com motivo e plano em [`docs/DEPOIS.md`](docs/DEPOIS.md): criptografia ponta a ponta no chat, pareamento global estilo Gale-Shapley e app nativo.
 
 ## Privacidade e LGPD
 
