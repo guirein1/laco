@@ -33,8 +33,14 @@ export const config = {
     admin: env.INSTANCE_ADMIN || 'Não informado',
     dataLocation: env.INSTANCE_DATA_LOCATION || 'Servidor próprio da instância',
     rulesUrl: env.INSTANCE_RULES_URL || '',
+    // LGPD: quem decide sobre os dados (controlador) e o canal com o titular (encarregado, art. 41)
+    controller: env.INSTANCE_CONTROLLER || 'Não informado',
+    dpoName: env.INSTANCE_DPO_NAME || 'Não informado',
+    dpoEmail: env.INSTANCE_DPO_EMAIL || '',
     // AGPL: quem usa o serviço pela rede tem direito ao código-fonte da versão que roda aqui
     sourceUrl: env.SOURCE_URL || '',
   },
+  // Conta sem login por tantos dias é apagada (0 = nunca)
+  inactiveAccountDays: int(env.INACTIVE_ACCOUNT_DAYS, 730),
   timezone: env.TZ_INSTANCE || 'America/Sao_Paulo',
 };

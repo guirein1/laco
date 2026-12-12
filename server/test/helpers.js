@@ -63,6 +63,7 @@ export async function uploadPhoto(app, cookie) {
 export async function person(app, email, profile = {}, answers = []) {
   const { cookie } = await login(app, email);
   const c = client(app, cookie);
+  await c.post('/api/eu/consentimento', { termos: true, dados_sensiveis: true });
   const res = await c.put('/api/eu/perfil', {
     nome: email.split('@')[0], nascimento: '1995-05-10', genero: 'mulher', interesse: ['homem'],
     intencao: 'serio', cidade: 'Curitiba', bio: 'Oi!', ...profile,

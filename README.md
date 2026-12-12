@@ -44,7 +44,7 @@ Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`.
 | Alerta de golpe | Aviso para quem recebe quando a mensagem fala de Pix, dinheiro, investimento, link ou pede para ir para o WhatsApp. Não bloqueia nada. |
 | Segurança | Denúncia em dois toques com as mensagens anexadas, bloqueio, fotos só para quem está logado e não foi bloqueado. |
 | Moderação | Fila com prioridade para golpe, violência e menor de idade. Toda decisão exige motivo, que a pessoa vê. Recurso analisado depois. |
-| Seus dados | Pausar, modo discreto (só aparece para quem você curtiu), baixar tudo em JSON e apagar a conta em um passo. |
+| Seus dados | Termos e política de privacidade, consentimento separado para dados sensíveis, pausar, modo discreto, baixar tudo em JSON, apagar a conta em um passo e prazos de retenção automáticos. |
 | Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
 
 ## O algoritmo
@@ -104,19 +104,35 @@ Configure no `.env`:
 
 Se você é a única pessoa da moderação, outra pessoa precisa aprovar a sua verificação, ou você registra a sua no banco: `UPDATE users SET age_verified_at = now(), age_verified_method = 'manual_admin' WHERE email = 'voce@exemplo.com';`
 
-## O que ainda não está no MVP
+## Roadmap até o lançamento
 
-Ficou de fora de propósito, para a próxima fase:
+O MVP funciona, mas ainda não está pronto para o público. A ordem combinada é esta:
 
-- **Criptografia ponta a ponta no chat.** Hoje as mensagens ficam no servidor, protegidas só pelo HTTPS. O plano é usar um protocolo padrão (MLS ou Signal).
-- **Plano de encontro** (compartilhar com contato de confiança e check-in) e **feedback pós-encontro**.
-- **Login por SMS**, notificações push e app nativo Android.
-- **Pareamento global estilo Gale-Shapley.** O MVP ranqueia por pessoa, com os dois lados filtrando um ao outro.
-- Fotos em armazenamento S3/MinIO, para rodar mais de um servidor.
+1. **LGPD.** Política de privacidade e termos de uso em pt-BR, consentimento específico para dados sensíveis (gênero, interesse e intenção revelam vida sexual), direitos do titular (exportar, corrigir, apagar, retirar consentimento), prazos de retenção aplicados pelo servidor, encarregado (DPO) publicado e minimização de dados. Os textos jurídicos precisam de revisão de advogado antes do lançamento.
+2. **Verificação de idade (ECA Digital).** Feito: documento e selfie com revisão humana (veja acima).
+3. **Moderação de verdade.** Detecção de nudez e de golpe nas fotos e mensagens, e painel com fila, prioridades e histórico.
+4. **Operação.** Backups fora do servidor, monitoramento com alertas e e-mail transacional de verdade (SPF, DKIM, DMARC).
+5. **Plano de encontro.** Compartilhar o encontro com um contato de confiança, check-in e feedback pós-encontro.
+6. **O resto, sem pressa:**
+   - Criptografia ponta a ponta no chat, com protocolo padrão (MLS ou Signal).
+   - SMS só para verificação, nunca como login principal.
+   - Pareamento global estilo Gale-Shapley, só quando houver escala.
+   - Fotos em S3/MinIO, quando houver mais de um servidor.
+   - Acessibilidade, e gênero e orientação mais inclusivos.
+   - Métricas que respeitam quem usa (agregadas, sem rastreio individual).
+   - Apoio voluntário via Pix, sem vender vantagem.
+
+## Privacidade e LGPD
+
+- Textos em [`web/privacidade.html`](web/privacidade.html) e [`web/termos.html`](web/termos.html). Eles puxam controlador, encarregado e prazos de `/api/instancia`. **São rascunhos sem revisão jurídica.**
+- Ao mudar qualquer um dos dois, mude `TERMS_VERSION` em [`server/src/privacy.js`](server/src/privacy.js): todo mundo aceita de novo no próximo acesso.
+- Consentimento para dados sensíveis é separado do aceite dos termos e fica registrado (tabela `consent_events`). Quem retira sai das sugestões, e o interesse e a intenção são apagados.
+- Prazos de retenção ficam em `RETENTION`, no mesmo arquivo. O servidor apaga o que venceu ao iniciar e a cada 6 horas, inclusive contas sem login há `INACTIVE_ACCOUNT_DAYS` dias (padrão: 730).
+- Preencha `INSTANCE_CONTROLLER`, `INSTANCE_DPO_NAME` e `INSTANCE_DPO_EMAIL` no `.env`.
 
 ## Produção
 
-Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, backup do volume `db` e do volume `uploads`, e `AGE_CHECK_KEY` definida (verificação de idade ligada).
+Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, controlador e encarregado preenchidos, termos revisados por advogado, backup do volume `db` e do volume `uploads`, e `AGE_CHECK_KEY` definida (verificação de idade ligada).
 
 ## Licença
 

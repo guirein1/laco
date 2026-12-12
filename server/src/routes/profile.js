@@ -6,6 +6,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { config } from '../config.js';
 import { photoUrl, refreshOnboarded } from '../profiles.js';
+import { consentPending, TERMS_VERSION } from '../privacy.js';
 import { ageFrom, fail, roundCoord } from '../util.js';
 
 const GENDERS = ['mulher', 'homem', 'nao_binario'];
@@ -30,6 +31,13 @@ export default async function profileRoutes(app) {
       recurso_enviado: Boolean(u.appeal_at),
       perfil_completo: u.onboarded,
       idade_verificada: Boolean(u.age_verified_at) || config.ageVerification === 'desligada',
+      consentimento_pendente: consentPending(u),
+      consentimento: {
+        versao_termos_atual: TERMS_VERSION,
+        termos_aceitos_em: u.terms_accepted_at,
+        termos_versao_aceita: u.terms_version,
+        dados_sensiveis_em: u.sensitive_consent_at,
+      },
       nome: u.display_name,
       nascimento: u.birthdate,
       genero: u.gender,
@@ -50,6 +58,7 @@ export default async function profileRoutes(app) {
   app.put('/eu/perfil', { preHandler: app.requireUser }, async (req) => {
     const b = req.body || {};
     const u = req.user;
+    if (consentPending(u)) fail(403, 'Aceite os termos e autorize o uso de gênero e interesse antes de montar o perfil.');
     const name = String(b.nome ?? u.display_name ?? '').trim();
     if (!name || name.length > 40) fail(400, 'Nome deve ter entre 1 e 40 caracteres.');
 

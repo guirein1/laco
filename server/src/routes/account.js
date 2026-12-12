@@ -1,13 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Pausar, exportar tudo, apagar tudo e recorrer de suspensão.
-import { unlink } from 'node:fs/promises';
-import path from 'node:path';
-import { config } from '../config.js';
-import { deleteCheckFiles } from './age.js';
+// Consentimento, pausar, exportar tudo, apagar tudo e recorrer de suspensão.
+import { deleteUser, logConsent, TERMS_VERSION } from '../privacy.js';
+import { refreshOnboarded } from '../profiles.js';
 import { fail, SESSION_COOKIE } from '../util.js';
 
 export default async function accountRoutes(app) {
   const db = app.db;
+
+  // Aceite dos termos e consentimento para dados sensíveis (LGPD arts. 8º, 9º e 11).
+  // Os dois são registrados separados; retirar o de dados sensíveis tira você das sugestões.
+  app.post('/eu/consentimento', { preHandler: app.requireUser }, async (req) => {
+    const b = req.body || {};
+    const id = req.user.id;
+    if (b.termos === false) fail(400, 'Para deixar de aceitar os termos, apague sua conta.');
+    if (b.termos === true) {
+      await db.query('UPDATE users SET terms_version = $2, terms_accepted_at = now() WHERE id = $1', [id, TERMS_VERSION]);
+      await logConsent(db, id, 'termos', true);
+    }
+    if (b.dados_sensiveis === true) {
+      await db.query('UPDATE users SET sensitive_consent_at = now() WHERE id = $1', [id]);
+      await logConsent(db, id, 'dados_sensiveis', true);
+    } else if (b.dados_sensiveis === false) {
+      // Retirada (art. 8º, § 5º): apaga o que revela vida sexual e sai das sugestões
+      await db.query(`UPDATE users SET sensitive_consent_at = NULL, interested_in = '{}', intent = NULL WHERE id = $1`, [id]);
+      await logConsent(db, id, 'dados_sensiveis', false);
+      await refreshOnboarded(db, id);
+    }
+    return { ok: true };
+  });
 
   app.post('/eu/pausar', { preHandler: app.requireUser }, async (req) => {
     if (req.user.status === 'suspended') fail(403, 'Sua conta está suspensa.');
@@ -34,6 +54,8 @@ export default async function accountRoutes(app) {
       mensagens_enviadas: await q('SELECT match_id, body, created_at FROM messages WHERE sender_id = $1'),
       bloqueios: await q('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = $1'),
       verificacoes_de_idade: await q('SELECT status, created_at, submitted_at, reviewed_at, reason FROM age_checks WHERE user_id = $1'),
+      consentimentos: await q('SELECT kind AS tipo, version AS versao, granted AS aceito, created_at FROM consent_events WHERE user_id = $1 ORDER BY created_at'),
+      sessoes: await q('SELECT created_at, expires_at FROM sessions WHERE user_id = $1'),
       denuncias_feitas: await q('SELECT reported_id, reason, details, created_at, status, resolution FROM reports WHERE reporter_id = $1'),
     };
     reply.header('Content-Disposition', 'attachment; filename="meus-dados-laco.json"');
@@ -42,11 +64,7 @@ export default async function accountRoutes(app) {
 
   app.delete('/eu', { preHandler: app.requireUser }, async (req, reply) => {
     if (req.body?.confirmar !== 'APAGAR') fail(400, 'Para apagar, confirme digitando APAGAR.');
-    const { rows: photos } = await db.query('SELECT filename FROM photos WHERE user_id = $1', [req.user.id]);
-    const { rows: checks } = await db.query('SELECT doc_file, selfie_file FROM age_checks WHERE user_id = $1', [req.user.id]);
-    await db.query('DELETE FROM users WHERE id = $1', [req.user.id]);
-    for (const p of photos) await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
-    await deleteCheckFiles(checks);
+    await deleteUser(db, req.user);
     app.hub.closeUser(req.user.id);
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
