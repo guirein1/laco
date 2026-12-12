@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Configuração da instância. Tudo vem de variáveis de ambiente (veja .env.example).
 
+import { fileURLToPath } from 'node:url';
+
 const env = process.env;
 const int = (v, d) => (v === undefined || v === '' ? d : Number.parseInt(v, 10));
 
@@ -9,8 +11,20 @@ export const config = {
   host: env.HOST || '0.0.0.0',
   databaseUrl: env.DATABASE_URL || 'postgres://laco:laco@localhost:5432/laco',
   publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
-  uploadsDir: env.UPLOADS_DIR || new URL('../../data/uploads/', import.meta.url).pathname,
-  webDir: env.WEB_DIR || new URL('../../web/', import.meta.url).pathname,
+  // fileURLToPath (e não .pathname) para funcionar em pasta com espaço ou acento
+  uploadsDir: env.UPLOADS_DIR || fileURLToPath(new URL('../../data/uploads/', import.meta.url)),
+  webDir: env.WEB_DIR || fileURLToPath(new URL('../../web/', import.meta.url)),
+  // Fotos de perfil: 'disco' (UPLOADS_DIR) ou 's3' (bucket compatível, veja src/storage.js)
+  photos: {
+    storage: env.PHOTOS_STORAGE || 'disco',
+    s3: {
+      endpoint: env.S3_ENDPOINT || '',
+      bucket: env.S3_BUCKET || '',
+      region: env.S3_REGION || 'us-east-1',
+      accessKey: env.S3_ACCESS_KEY || '',
+      secretKey: env.S3_SECRET_KEY || '',
+    },
+  },
   // Em modo dev o código de login também aparece no log do servidor.
   devMode: env.LACO_DEV === '1',
   secureCookies: env.SECURE_COOKIES === '1',

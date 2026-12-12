@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // LGPD: versão dos termos, consentimento, exclusão de conta e prazos de retenção.
-import { unlink } from 'node:fs/promises';
-import path from 'node:path';
 import { config } from './config.js';
+import { deletePhoto } from './storage.js';
 import { deleteCheckFiles } from './routes/age.js';
 
 // Mude ao alterar web/termos.html ou web/privacidade.html: todo mundo aceita de novo.
@@ -31,7 +30,7 @@ export async function deleteUser(db, user) {
   const { rows: checks } = await db.query('SELECT doc_file, selfie_file FROM age_checks WHERE user_id = $1', [user.id]);
   await db.query('DELETE FROM users WHERE id = $1', [user.id]);
   await db.query('DELETE FROM login_codes WHERE email = $1', [user.email]);
-  for (const p of photos) await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
+  for (const p of photos) await deletePhoto(p.filename);
   await deleteCheckFiles(checks);
 }
 

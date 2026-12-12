@@ -30,6 +30,10 @@ export async function buildApp({ pool, logger = true, nudity = nudityScore } = {
   app.decorate('nudityScore', nudity);
 
   await mkdir(config.uploadsDir, { recursive: true });
+  const s3 = config.photos.s3;
+  if (config.photos.storage === 's3' && !(s3.endpoint && s3.bucket && s3.accessKey && s3.secretKey)) {
+    throw new Error('PHOTOS_STORAGE=s3 precisa de S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY e S3_SECRET_KEY.');
+  }
 
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
