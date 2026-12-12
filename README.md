@@ -43,6 +43,7 @@ Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`.
 | Conversas | No máximo 5 ativas. Encerrar com despedida pronta libera espaço e apaga a conversa dos dois lados. Tempo real por WebSocket. |
 | Alerta de golpe | Aviso para quem recebe quando a mensagem fala de Pix, dinheiro, investimento, link ou pede para ir para o WhatsApp. Não bloqueia nada. |
 | Segurança | Denúncia em dois toques, escolhendo o trecho da conversa que vira prova; bloqueio; fotos só para quem está logado e não foi bloqueado. |
+| Plano de encontro | Local e horário combinados dentro da conversa (um propõe, o outro confirma). Link para um contato de confiança abrir sem conta (pronto para mandar pelo WhatsApp), check-in uma hora depois do início e no horário de volta, alerta ao contato se não houver resposta em 30 minutos e botão "preciso de ajuda". Depois, "nos encontramos?": os dois dizendo sim aparece na conversa; insegurança vira denúncia e furos repetidos vão para a moderação. Prazos em `/api/instancia/encontro`. |
 | Moderação | Fila com prioridade e prazo (2 h para violência e menor de idade, 12 h para golpe e nudez, 24 h o resto). Detecção automática, rodando na própria máquina e sem API paga: nudez em fotos (modelo aberto, a foto fica escondida até alguém olhar), a mesma foto em outra conta (perfil falso) e o mesmo pedido de dinheiro para 3+ pessoas. A máquina só sinaliza; quem decide é uma pessoa. Toda decisão exige motivo e fica num registro que não se apaga. Recurso analisado depois. |
 | Seus dados | Termos e política de privacidade, consentimento separado para dados sensíveis, pausar, modo discreto, baixar tudo em JSON, apagar a conta em um passo e prazos de retenção automáticos. |
 | Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
@@ -112,10 +113,10 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
 2. **Verificação de idade (ECA Digital).** Feito: documento e selfie com revisão humana (veja acima).
 3. **Moderação de verdade.** Feito: detecção local de nudez, foto repetida e golpe em massa, fila com prazo e registro de decisões.
 4. **Operação.** Backups fora do servidor, monitoramento com alertas e e-mail transacional de verdade (SPF, DKIM, DMARC).
-5. **Plano de encontro.** Compartilhar o encontro com um contato de confiança, check-in e feedback pós-encontro.
+5. **Plano de encontro.** Feito: contato de confiança com link, check-in, alerta e "nos encontramos?".
 6. **O resto, sem pressa:**
    - Criptografia ponta a ponta no chat, com protocolo padrão (MLS ou Signal).
-   - SMS só para verificação, nunca como login principal.
+   - SMS só para verificação, nunca como login principal. O alerta do plano de encontro hoje vai por e-mail; mandar SMS ou WhatsApp ao contato exige um provedor pago.
    - Pareamento global estilo Gale-Shapley, só quando houver escala.
    - Fotos em S3/MinIO, quando houver mais de um servidor.
    - Acessibilidade, e gênero e orientação mais inclusivos.
