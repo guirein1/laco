@@ -11,6 +11,9 @@ import { consentPending, TERMS_VERSION } from '../privacy.js';
 import { ageFrom, fail, roundCoord, uuid } from '../util.js';
 
 const GENDERS = ['mulher', 'homem', 'nao_binario'];
+// Opcional e escondida por padrão. 'outra' cobre o que a lista não alcança.
+export const ORIENTATIONS = ['hetero', 'gay', 'lesbica', 'bi', 'pan', 'assexual', 'demissexual', 'queer', 'questionando', 'outra'];
+const optText = (v, max) => { const s = String(v ?? '').trim().slice(0, max); return s || null; };
 const INTENTS = ['serio', 'casual', 'amizade', 'descobrindo'];
 const MAX_PHOTOS = 6;
 const FLAGGED_NOTICE = 'Esta foto pode ter nudez e ficou escondida até a moderação olhar (até 12 horas). Fotos de perfil não podem ter nudez.';
@@ -22,7 +25,7 @@ export default async function profileRoutes(app) {
 
   app.get('/eu', { preHandler: app.requireUser }, async (req) => {
     const u = req.user;
-    const photos = (await db.query('SELECT id, filename, review FROM photos WHERE user_id = $1 ORDER BY position', [u.id])).rows;
+    const photos = (await db.query('SELECT id, filename, review, description FROM photos WHERE user_id = $1 ORDER BY position', [u.id])).rows;
     const answers = (await db.query('SELECT question_id, option, important FROM answers WHERE user_id = $1', [u.id])).rows;
     const notices = (await db.query('SELECT id, kind, body, created_at FROM notices WHERE user_id = $1 AND seen_at IS NULL ORDER BY created_at', [u.id])).rows;
     return {
@@ -44,6 +47,10 @@ export default async function profileRoutes(app) {
       nome: u.display_name,
       nascimento: u.birthdate,
       genero: u.gender,
+      identidade_genero: u.gender_identity,
+      pronomes: u.pronouns,
+      orientacao: u.orientation,
+      mostrar_orientacao: u.show_orientation,
       interesse: u.interested_in,
       intencao: u.intent,
       bio: u.bio,
@@ -53,7 +60,7 @@ export default async function profileRoutes(app) {
       idade_max: u.age_max,
       distancia_max_km: u.max_distance_km,
       discreto: u.discreet,
-      fotos: photos.map((p) => ({ id: p.id, url: photoUrl(p.filename), em_analise: p.review === 'em_analise' })),
+      fotos: photos.map((p) => ({ id: p.id, url: photoUrl(p.filename), em_analise: p.review === 'em_analise', descricao: p.description })),
       respostas: answers.map((a) => ({ pergunta_id: a.question_id, opcao: a.option, importante: a.important })),
       avisos: notices.map((n) => ({ id: n.id, tipo: n.kind, texto: n.body, em: n.created_at })),
     };
@@ -91,6 +98,11 @@ export default async function profileRoutes(app) {
     if (!Array.isArray(interested) || interested.length === 0 || !interested.every((g) => GENDERS.includes(g))) {
       fail(400, 'Escolha por quem você tem interesse.');
     }
+    const identity = b.identidade_genero !== undefined ? optText(b.identidade_genero, 40) : u.gender_identity;
+    const pronouns = b.pronomes !== undefined ? optText(b.pronomes, 30) : u.pronouns;
+    const orientation = b.orientacao ?? u.orientation;
+    if (!Array.isArray(orientation) || !orientation.every((o) => ORIENTATIONS.includes(o))) fail(400, 'Orientação inválida.');
+    const showOrientation = orientation.length > 0 && Boolean(b.mostrar_orientacao ?? u.show_orientation);
     const intent = b.intencao ?? u.intent;
     if (!INTENTS.includes(intent)) fail(400, 'Intenção inválida.');
     const bio = String(b.bio ?? u.bio ?? '').trim().slice(0, 500);
@@ -108,8 +120,10 @@ export default async function profileRoutes(app) {
 
     await db.query(
       `UPDATE users SET display_name=$2, birthdate=$3, gender=$4, interested_in=$5, intent=$6, bio=$7, city=$8,
-        age_min=$9, age_max=$10, max_distance_km=$11, discreet=$12, lat=$13, lon=$14 WHERE id=$1`,
-      [u.id, name, birthdate, gender, interested, intent, bio, city, ageMin, ageMax, maxKm, discreet, lat, lon]);
+        age_min=$9, age_max=$10, max_distance_km=$11, discreet=$12, lat=$13, lon=$14,
+        gender_identity=$15, pronouns=$16, orientation=$17, show_orientation=$18 WHERE id=$1`,
+      [u.id, name, birthdate, gender, interested, intent, bio, city, ageMin, ageMax, maxKm, discreet, lat, lon,
+        identity, pronouns, [...new Set(orientation)], showOrientation]);
     await refreshOnboarded(db, u.id);
     return { ok: true };
   });
@@ -168,6 +182,14 @@ export default async function profileRoutes(app) {
     await refreshOnboarded(db, req.user.id);
     if (flagged) return { id: p.id, url: photoUrl(filename), em_analise: true, aviso: FLAGGED_NOTICE };
     return { id: p.id, url: photoUrl(filename) };
+  });
+
+  // Descrição da foto para quem usa leitor de tela (vira o texto alternativo).
+  app.put('/eu/fotos/:id', { preHandler: app.requireUser }, async (req) => {
+    const upd = await db.query('UPDATE photos SET description = $3 WHERE id = $1 AND user_id = $2',
+      [uuid(req.params.id, 'Foto'), req.user.id, optText(req.body?.descricao, 200)]);
+    if (!upd.rowCount) fail(404, 'Foto não encontrada.');
+    return { ok: true };
   });
 
   app.delete('/eu/fotos/:id', { preHandler: app.requireUser }, async (req) => {

@@ -23,6 +23,9 @@ export function render(...nodes) {
   const app = document.getElementById('app');
   app.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false));
   window.scrollTo(0, 0);
+  // Leitor de tela: anuncia a tela nova levando o foco para o título dela
+  const title = app.querySelector('h1');
+  if (title && !app.contains(document.activeElement)) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
 
 let toastTimer;
@@ -39,6 +42,7 @@ export function confirmDialog(text) { return window.confirm(text); }
 export const LABELS = {
   genero: { mulher: 'Mulher', homem: 'Homem', nao_binario: 'Não binário' },
   interesse: { mulher: 'Mulheres', homem: 'Homens', nao_binario: 'Pessoas não binárias' },
+  orientacao: { hetero: 'Hétero', gay: 'Gay', lesbica: 'Lésbica', bi: 'Bi', pan: 'Pan', assexual: 'Assexual', demissexual: 'Demissexual', queer: 'Queer', questionando: 'Descobrindo', outra: 'Outra' },
   intencao: { serio: 'Algo sério', casual: 'Algo casual', amizade: 'Amizade', descobrindo: 'Ainda descobrindo' },
 };
 

@@ -51,7 +51,10 @@ function updateNav(name) {
   const nav = document.getElementById('nav');
   nav.hidden = !me || !me.perfil_completo || !me.idade_verificada || me.status === 'suspended';
   const tab = ['conversa', 'encontro'].includes(name) ? 'conversas' : name;
-  for (const a of nav.querySelectorAll('a')) a.classList.toggle('ativo', a.dataset.tab === tab);
+  for (const a of nav.querySelectorAll('a')) {
+    a.classList.toggle('ativo', a.dataset.tab === tab);
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
 }
 
 function onLiveEvent(ev) {
@@ -191,6 +194,9 @@ async function perfil() {
   f.nome = h('input', { value: me.nome || '', maxLength: 40, required: true });
   f.nascimento = h('input', { type: 'date', value: me.nascimento || '', required: true, disabled: Boolean(me.nascimento) });
   f.cidade = h('input', { value: me.cidade || '', required: true, placeholder: 'Ex.: Curitiba' });
+  f.identidade = h('input', { value: me.identidade_genero || '', maxLength: 40, placeholder: 'Ex.: mulher trans, gênero fluido, agênero' });
+  f.pronomes = h('input', { value: me.pronomes || '', maxLength: 30, list: 'pronomes-sugestoes', placeholder: 'Ex.: ela/dela' });
+  f.mostrarOrientacao = h('input', { type: 'checkbox', checked: me.mostrar_orientacao });
   f.bio = h('textarea', { maxLength: 500, rows: 3, placeholder: 'Conte um pouco sobre você' }, me.bio || '');
   f.idadeMin = h('input', { type: 'number', min: 18, max: 99, value: me.idade_min });
   f.idadeMax = h('input', { type: 'number', min: 18, max: 99, value: me.idade_max });
@@ -205,7 +211,11 @@ async function perfil() {
   const fotos = h('div.fotos');
   const drawPhotos = () => {
     fotos.replaceChildren(...me.fotos.map((p) => h('div.foto',
-      h('img', { src: p.url, alt: 'Sua foto', loading: 'lazy' }),
+      h('img', { src: p.url, alt: p.descricao || 'Sua foto, sem descrição', loading: 'lazy' }),
+      h('input.descricao', { value: p.descricao || '', maxLength: 200, placeholder: 'Descreva a foto', 'aria-label': 'Descrição da foto para leitor de tela',
+        onchange: async (e) => {
+          try { await api.put(`/eu/fotos/${p.id}`, { descricao: e.target.value }); p.descricao = e.target.value.trim() || null; toast('Descrição salva.'); } catch (err) { toast(err.message); }
+        } }),
       p.em_analise && h('span.analise', { title: 'Só você vê esta foto até a moderação olhar.' }, 'Em análise'),
       h('button.remover', { type: 'button', 'aria-label': 'Remover foto', onclick: async () => {
         try { await api.del(`/eu/fotos/${p.id}`); me.fotos = me.fotos.filter((x) => x.id !== p.id); drawPhotos(); } catch (e) { toast(e.message); }
@@ -230,11 +240,18 @@ async function perfil() {
 
   const btn = h('button', { type: 'submit' }, novo ? 'Concluir cadastro' : 'Salvar');
   const form = h('form',
-    h('section.card', h('h2', 'Fotos'), h('p.pequeno', 'Pelo menos 1. Tiramos a localização escondida das fotos automaticamente.'), fotos),
+    h('section.card', h('h2', 'Fotos'), h('p.pequeno', 'Pelo menos 1. Tiramos a localização escondida das fotos automaticamente. A descrição é lida para quem usa leitor de tela.'), fotos),
     h('section.card', h('h2', 'Sobre você'),
       h('label', 'Nome', f.nome),
       h('label', 'Data de nascimento', f.nascimento, me.nascimento && h('span.pequeno', 'Não pode ser alterada.')),
-      h('fieldset', h('legend', 'Você é'), radios('genero', LABELS.genero, me.genero)),
+      h('fieldset', h('legend', 'Para as sugestões, você aparece como'), radios('genero', LABELS.genero, me.genero),
+        h('p.pequeno', 'É o que os outros filtram em "interesse em". Para dizer com suas palavras, use o campo abaixo.')),
+      h('label', 'Como você descreve seu gênero (opcional)', f.identidade),
+      h('label', 'Pronomes (opcional)', f.pronomes,
+        h('datalist', { id: 'pronomes-sugestoes' }, ['ela/dela', 'ele/dele', 'elu/delu', 'qualquer pronome'].map((v) => h('option', { value: v })))),
+      h('fieldset', h('legend', 'Orientação (opcional)'), checkboxes('orientacao', LABELS.orientacao, me.orientacao || []),
+        h('label.pequeno.inline', f.mostrarOrientacao, ' Mostrar no meu perfil'),
+        h('p.pequeno', 'Não muda quem você vê. Se não marcar "mostrar", ninguém vê.')),
       h('label', 'Cidade', f.cidade),
       h('div', locBtn, ' ', locStatus),
       h('label', 'Bio', f.bio)),
@@ -254,6 +271,8 @@ async function perfil() {
     await api.put('/eu/perfil', {
       nome: f.nome.value, nascimento: me.nascimento || f.nascimento.value, genero: val('genero'), interesse,
       intencao: val('intencao'), cidade: f.cidade.value, bio: f.bio.value,
+      identidade_genero: f.identidade.value, pronomes: f.pronomes.value,
+      orientacao: [...form.querySelectorAll('input[name=orientacao]:checked')].map((i) => i.value), mostrar_orientacao: f.mostrarOrientacao.checked,
       idade_min: Number(f.idadeMin.value), idade_max: Number(f.idadeMax.value), distancia_max_km: Number(f.dist.value),
       ...(localizacao ? { localizacao } : {}),
     });
@@ -271,9 +290,10 @@ async function perfil() {
 function profileView(p, { onLike, likedPart } = {}) {
   const likeBtn = (tipo, ref, label) => onLike && h('button.curtir-parte', { type: 'button', 'aria-label': label, onclick: () => onLike(tipo, ref) }, '♥');
   return h('article.perfil',
-    h('header', h('h2', p.nome, p.idade && h('span.idade', `, ${p.idade}`)),
-      h('p.meta', [LABELS.intencao[p.intencao], p.distancia || p.cidade].filter(Boolean).join(' · '))),
-    p.fotos.map((f, i) => h('figure', h('img', { src: f.url, alt: `Foto ${i + 1} de ${p.nome}`, loading: i ? 'lazy' : 'eager' }),
+    h('header', h('h2', p.nome, p.idade && h('span.idade', `, ${p.idade}`), p.pronomes && h('span.pronomes', ` (${p.pronomes})`)),
+      h('p.meta', [p.identidade_genero, LABELS.intencao[p.intencao], p.distancia || p.cidade].filter(Boolean).join(' · ')),
+      p.orientacao?.length > 0 && h('p.meta', p.orientacao.map((o) => LABELS.orientacao[o]).join(', '))),
+    p.fotos.map((f, i) => h('figure', h('img', { src: f.url, alt: f.descricao || `Foto ${i + 1} de ${p.nome}, sem descrição`, loading: i ? 'lazy' : 'eager' }),
       likeBtn('foto', f.id, 'Curtir esta foto'),
       likedPart?.tipo === 'foto' && likedPart.ref === f.id && h('figcaption', 'Curtiu esta foto'))),
     p.bio && h('p.bio', p.bio),
@@ -554,7 +574,8 @@ async function moderacao(status = 'aberta') {
         r.status === 'aberta' && h('strong', ` · ${prazo(r)}`)),
       r.detalhes && h('blockquote', r.detalhes),
       // borrada até clicar: protege quem modera de ver nudez sem querer
-      r.foto && h('figure.foto.moderar', h('img.borrada', { src: r.foto.url, alt: 'Foto sinalizada (toque para ver)', onclick: (e) => e.target.classList.toggle('borrada') }),
+      r.foto && h('figure.foto.moderar', h('button.ver-foto', { type: 'button', 'aria-label': 'Mostrar ou borrar a foto sinalizada', onclick: (e) => e.currentTarget.firstChild.classList.toggle('borrada') },
+        h('img.borrada', { src: r.foto.url, alt: 'Foto sinalizada' })),
         r.foto.nudez != null && h('figcaption.pequeno', `Nudez: ${Math.round(r.foto.nudez * 100)}%${r.foto.em_analise ? ' · escondida' : ''}`)),
       r.evidencias.length > 0 && h('details', { open: r.status === 'aberta' }, h('summary', `${r.evidencias.length} mensagens anexadas`),
         h('ul.mensagens', r.evidencias.map((e) => h('li', { class: e.de === 'denunciado' ? 'dela' : 'minha' }, h('p', e.texto),

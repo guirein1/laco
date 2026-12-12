@@ -88,9 +88,10 @@ blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--cor)
 .abas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .etiqueta.p2 { background: var(--alerta-borda); }
 .etiqueta.p3, .etiqueta.auto { background: var(--suave); }
-.foto .analise { position: absolute; left: 4px; bottom: 4px; font-size: .75rem; background: rgba(0,0,0,.7); color: #fff; padding: 2px 8px; border-radius: 999px; }
+.foto .analise { position: absolute; left: 4px; top: 4px; font-size: .75rem; background: rgba(0,0,0,.7); color: #fff; padding: 2px 8px; border-radius: 999px; }
 .foto.moderar { max-width: 220px; aspect-ratio: auto; }
 .foto.moderar img { cursor: pointer; }
+.ver-foto { padding: 0; background: none; border: 0; display: block; width: 100%; }
 .foto.moderar img.borrada { filter: blur(24px); }
 .trecho { list-style: none; padding: 0; max-height: 40vh; overflow-y: auto; font-size: .9rem; }
 .trecho li { padding: 4px 0; border-bottom: 1px solid var(--borda); }
@@ -117,3 +118,12 @@ button.largo { display: block; width: 100%; margin: 8px 0; }
 .ficha-legal dt { color: var(--suave); }
 .ficha-legal dd { margin: 0; }
 .aviso { background: color-mix(in srgb, var(--perigo) 12%, transparent); border-left: 4px solid var(--perigo); padding: 10px 12px; border-radius: 8px; }
+
+/* Acessibilidade */
+:focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
+h1:focus { outline: none; }
+.pular { position: absolute; left: 8px; top: -60px; background: var(--cartao); color: var(--texto); padding: 8px 12px; border-radius: 8px; z-index: 20; }
+.pular:focus { top: 8px; }
+.perfil .pronomes { font-weight: 400; font-size: .9em; color: var(--suave); }
+.foto input.descricao { position: absolute; left: 4px; right: 4px; bottom: 4px; width: auto; font-size: .78rem; padding: 4px 6px; background: color-mix(in srgb, var(--cartao) 88%, transparent); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

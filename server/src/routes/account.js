@@ -22,7 +22,8 @@ export default async function accountRoutes(app) {
       await logConsent(db, id, 'dados_sensiveis', true);
     } else if (b.dados_sensiveis === false) {
       // Retirada (art. 8º, § 5º): apaga o que revela vida sexual e sai das sugestões
-      await db.query(`UPDATE users SET sensitive_consent_at = NULL, interested_in = '{}', intent = NULL WHERE id = $1`, [id]);
+      await db.query(`UPDATE users SET sensitive_consent_at = NULL, interested_in = '{}', intent = NULL,
+        orientation = '{}', show_orientation = false WHERE id = $1`, [id]);
       await logConsent(db, id, 'dados_sensiveis', false);
       await refreshOnboarded(db, id);
     }
