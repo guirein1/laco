@@ -3,6 +3,7 @@
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.js';
+import { deleteCheckFiles } from './routes/age.js';
 
 // Mude ao alterar web/termos.html ou web/privacidade.html: todo mundo aceita de novo.
 export const TERMS_VERSION = '2026-12-12';
@@ -27,9 +28,11 @@ export async function logConsent(db, userId, kind, granted) {
 // Apaga a conta e tudo o que depende dela (o banco apaga em cascata), mais os arquivos das fotos.
 export async function deleteUser(db, user) {
   const { rows: photos } = await db.query('SELECT filename FROM photos WHERE user_id = $1', [user.id]);
+  const { rows: checks } = await db.query('SELECT doc_file, selfie_file FROM age_checks WHERE user_id = $1', [user.id]);
   await db.query('DELETE FROM users WHERE id = $1', [user.id]);
   await db.query('DELETE FROM login_codes WHERE email = $1', [user.email]);
   for (const p of photos) await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
+  await deleteCheckFiles(checks);
 }
 
 // Roda a cada poucas horas (index.js). Devolve quantas linhas cada regra apagou.

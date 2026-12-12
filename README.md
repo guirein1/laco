@@ -87,12 +87,29 @@ Testes (precisam de um banco PostgreSQL vazio só para eles):
 TEST_DATABASE_URL=postgres://laco:laco@localhost:5432/laco_teste npm test
 ```
 
+## Verificação de idade
+
+O ECA Digital (Lei 15.211/2025, art. 9º) proíbe a autodeclaração de idade, e o [guia da ANPD sobre aferição de idade](https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia-mecanismos-de-afericao-de-idade.pdf/@@display-file/file) pede verificação antes do acesso em serviços de risco alto, como um app de encontros. Por isso, depois de montar o perfil, a pessoa só usa o app com a idade confirmada:
+
+1. Envia a foto de um documento oficial com foto (RG, CIN, CNH ou passaporte).
+2. Envia uma selfie cumprindo um desafio aleatório (um número escrito num papel e um gesto), que serve de prova de vida.
+3. Alguém da moderação compara rosto, desafio e documento em **Conta > Verificações de idade** e digita a data de nascimento que está no documento. Essa data substitui a declarada. Se for menor de 18, a conta é suspensa.
+
+Sem custo por verificação e sem mandar documento para terceiros. As imagens ficam cifradas (AES-256-GCM) numa pasta separada das fotos de perfil e são apagadas assim que a decisão é tomada; tentativas abandonadas somem em 7 dias. Fica só o resultado, a data e quem decidiu. Ninguém aprova a própria verificação.
+
+Configure no `.env`:
+
+- `AGE_CHECK_KEY`: chave que cifra as imagens. Gere com `openssl rand -base64 32` e guarde junto do backup (sem ela as imagens pendentes não abrem). Obrigatória fora do modo dev.
+- `AGE_VERIFICATION=desligada`: só para desenvolvimento ou instância fechada de teste.
+
+Se você é a única pessoa da moderação, outra pessoa precisa aprovar a sua verificação, ou você registra a sua no banco: `UPDATE users SET age_verified_at = now(), age_verified_method = 'manual_admin' WHERE email = 'voce@exemplo.com';`
+
 ## Roadmap até o lançamento
 
 O MVP funciona, mas ainda não está pronto para o público. A ordem combinada é esta:
 
 1. **LGPD.** Política de privacidade e termos de uso em pt-BR, consentimento específico para dados sensíveis (gênero, interesse e intenção revelam vida sexual), direitos do titular (exportar, corrigir, apagar, retirar consentimento), prazos de retenção aplicados pelo servidor, encarregado (DPO) publicado e minimização de dados. Os textos jurídicos precisam de revisão de advogado antes do lançamento.
-2. **Verificação de idade (ECA Digital).** Hoje o cadastro aceita a data de nascimento declarada, o que não basta. **Precisa entrar antes de qualquer lançamento público.**
+2. **Verificação de idade (ECA Digital).** Feito: documento e selfie com revisão humana (veja acima).
 3. **Moderação de verdade.** Detecção de nudez e de golpe nas fotos e mensagens, e painel com fila, prioridades e histórico.
 4. **Operação.** Backups fora do servidor, monitoramento com alertas e e-mail transacional de verdade (SPF, DKIM, DMARC).
 5. **Plano de encontro.** Compartilhar o encontro com um contato de confiança, check-in e feedback pós-encontro.
@@ -115,7 +132,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
 
 ## Produção
 
-Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, controlador e encarregado preenchidos, termos revisados por advogado, backup do volume `db` e do volume `uploads`, e a verificação de idade.
+Antes de abrir para o público: HTTPS na frente (Caddy ou Nginx), `SECURE_COOKIES=1`, `LACO_DEV=0`, senha forte no banco, SMTP de verdade no `.env`, `SOURCE_URL` apontando para o código que você roda, controlador e encarregado preenchidos, termos revisados por advogado, backup do volume `db` e do volume `uploads`, e `AGE_CHECK_KEY` definida (verificação de idade ligada).
 
 ## Licença
 

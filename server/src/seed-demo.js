@@ -37,8 +37,8 @@ for (const [i, [name, gender, interested]] of NAMES.entries()) {
   const year = 1985 + (i * 3) % 18;
   const { rows: [u] } = await pool.query(
     `INSERT INTO users (email, display_name, birthdate, gender, interested_in, intent, bio, city, onboarded,
-       terms_version, terms_accepted_at, sensitive_consent_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9,now(),now()) ON CONFLICT (email) DO NOTHING RETURNING id`,
+       terms_version, terms_accepted_at, sensitive_consent_at, age_verified_at, age_verified_method)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9,now(),now(),now(),'demonstracao') ON CONFLICT (email) DO NOTHING RETURNING id`,
     [email, name, `${year}-0${1 + (i % 9)}-15`, gender, interested, INTENTS[i % INTENTS.length], BIOS[i % BIOS.length], city, TERMS_VERSION]);
   if (!u) continue;
   const filename = `${randomUUID()}.webp`;

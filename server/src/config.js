@@ -22,6 +22,11 @@ export const config = {
     pass: env.SMTP_PASS || '',
     from: env.SMTP_FROM || 'Laço <nao-responda@laco.local>',
   },
+  // Verificação de idade antes de usar o app (ECA Digital). 'manual' = documento + selfie revisados
+  // pela moderação. 'desligada' só para desenvolvimento ou instância fechada de teste.
+  ageVerification: env.AGE_VERIFICATION === 'desligada' ? 'desligada' : 'manual',
+  // Chave (32 bytes em base64) que cifra as imagens de documento e selfie em disco.
+  ageCheckKey: env.AGE_CHECK_KEY || '',
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   instance: {
     name: env.INSTANCE_NAME || 'Laço (instância local)',

@@ -53,6 +53,7 @@ export default async function accountRoutes(app) {
       conversas: await q('SELECT id, user_a, user_b, created_at, closed_at FROM matches WHERE user_a = $1 OR user_b = $1'),
       mensagens_enviadas: await q('SELECT match_id, body, created_at FROM messages WHERE sender_id = $1'),
       bloqueios: await q('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = $1'),
+      verificacoes_de_idade: await q('SELECT status, created_at, submitted_at, reviewed_at, reason FROM age_checks WHERE user_id = $1'),
       consentimentos: await q('SELECT kind AS tipo, version AS versao, granted AS aceito, created_at FROM consent_events WHERE user_id = $1 ORDER BY created_at'),
       sessoes: await q('SELECT created_at, expires_at FROM sessions WHERE user_id = $1'),
       denuncias_feitas: await q('SELECT reported_id, reason, details, created_at, status, resolution FROM reports WHERE reporter_id = $1'),
