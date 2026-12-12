@@ -42,6 +42,7 @@ export async function purgeExpired(db) {
   const out = {
     codigos: await n(`DELETE FROM login_codes WHERE created_at < now() - make_interval(days => $1)`, [r.codigos_de_login_dias]),
     sessoes: await n('DELETE FROM sessions WHERE expires_at < now()'),
+    codigos_sms: await n('DELETE FROM phone_codes WHERE expires_at < now()'),
     sugestoes: await n(`DELETE FROM suggestions WHERE day < (now() - make_interval(days => $1))::date`, [r.sugestoes_dias]),
     agora_nao: await n(`DELETE FROM passes WHERE created_at < now() - make_interval(days => $1)`, [r.agora_nao_dias]),
     // A denúncia e a decisão ficam (histórico da moderação); detalhes e mensagens anexadas saem.

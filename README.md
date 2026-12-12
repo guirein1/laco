@@ -117,7 +117,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
 5. **Plano de encontro.** Feito: contato de confiança com link, check-in, alerta e "nos encontramos?".
 6. **O resto, sem pressa:**
    - Criptografia ponta a ponta no chat, com protocolo padrão (MLS ou Signal).
-   - SMS só para verificação, nunca como login principal. O alerta do plano de encontro hoje vai por e-mail; mandar SMS ou WhatsApp ao contato exige um provedor pago.
+   - SMS só para verificação, nunca como login principal. Feito: confirmação opcional de telefone com envio plugável (`SMS_PROVIDER`: desligado, log ou webhook para um gateway seu), sem contratar provedor. O alerta do plano de encontro hoje vai por e-mail; mandar SMS ou WhatsApp ao contato exige um provedor pago.
    - Pareamento global estilo Gale-Shapley, só quando houver escala.
    - Fotos em S3/MinIO, quando houver mais de um servidor.
    - Acessibilidade, e gênero e orientação mais inclusivos. Feito (primeira rodada; falta testar com leitor de tela de verdade).

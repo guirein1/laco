@@ -8,7 +8,7 @@ export const photoUrl = (filename) => `/api/fotos/${filename}`;
 export async function loadCards(db, viewer, ids) {
   if (ids.length === 0) return new Map();
   const { rows: users } = await db.query(
-    `SELECT id, display_name, birthdate, gender, gender_identity, pronouns, orientation, show_orientation, intent, bio, city, lat, lon
+    `SELECT id, display_name, birthdate, gender, gender_identity, pronouns, orientation, show_orientation, phone_verified_at, intent, bio, city, lat, lon
      FROM users WHERE id = ANY($1)`, [ids]);
   const { rows: photos } = await db.query(
     `SELECT id, user_id, filename, description FROM photos WHERE user_id = ANY($1) AND review = 'ok' ORDER BY position`, [ids]);
@@ -25,6 +25,7 @@ export async function loadCards(db, viewer, ids) {
       identidade_genero: u.gender_identity,
       pronomes: u.pronouns,
       orientacao: u.show_orientation ? u.orientation : [],
+      telefone_confirmado: Boolean(u.phone_verified_at),
       intencao: u.intent,
       bio: u.bio,
       cidade: u.city,

@@ -290,7 +290,8 @@ async function perfil() {
 function profileView(p, { onLike, likedPart } = {}) {
   const likeBtn = (tipo, ref, label) => onLike && h('button.curtir-parte', { type: 'button', 'aria-label': label, onclick: () => onLike(tipo, ref) }, '♥');
   return h('article.perfil',
-    h('header', h('h2', p.nome, p.idade && h('span.idade', `, ${p.idade}`), p.pronomes && h('span.pronomes', ` (${p.pronomes})`)),
+    h('header', h('h2', p.nome, p.idade && h('span.idade', `, ${p.idade}`), p.pronomes && h('span.pronomes', ` (${p.pronomes})`),
+      p.telefone_confirmado && h('span.selo', { title: 'Telefone confirmado por SMS' }, ' ✓ telefone')),
       h('p.meta', [p.identidade_genero, LABELS.intencao[p.intencao], p.distancia || p.cidade].filter(Boolean).join(' · ')),
       p.orientacao?.length > 0 && h('p.meta', p.orientacao.map((o) => LABELS.orientacao[o]).join(', '))),
     p.fotos.map((f, i) => h('figure', h('img', { src: f.url, alt: f.descricao || `Foto ${i + 1} de ${p.nome}, sem descrição`, loading: i ? 'lazy' : 'eager' }),
@@ -471,7 +472,7 @@ async function conta() {
   const sairBtn = h('button.secundario', 'Sair');
   sairBtn.onclick = busy(sairBtn, async () => { await api.post('/sair'); me = null; stopLive?.(); stopLive = null; go('entrar'); });
 
-  const inst = await api.get('/instancia').catch(() => null);
+  const [inst, tel] = await Promise.all([api.get('/instancia').catch(() => null), api.get('/eu/telefone').catch(() => null)]);
   render(h('h1', 'Conta'),
     h('section.card', h('h2', me.nome), h('p.pequeno', me.email), h('a.botao', { href: '#/perfil' }, 'Editar perfil')),
     h('section.card', h('h2', 'Privacidade'),
@@ -485,10 +486,33 @@ async function conta() {
       me.consentimento.dados_sensiveis_em ? retirarBtn() : h('a.botao', { href: '#/consentimento' }, 'Autorizar'),
       h('p', h('a', { href: '/privacidade.html' }, 'Política de privacidade'), ' · ', h('a', { href: '/termos.html' }, 'Termos de uso'),
         ' · ', h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas'))),
+    tel?.disponivel && telefoneCard(tel),
     inst?.apoio && apoioCard(inst.apoio),
     me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias'),
       h('a.botao.secundario', { href: '#/verificacoes' }, 'Verificações de idade')),
     h('div.acoes', sairBtn, apagarBtn));
+}
+
+// Telefone confirmado por SMS: opcional, só vira um selo no perfil. Nunca serve para entrar.
+function telefoneCard(tel) {
+  if (tel.confirmado_em) {
+    const tirar = h('button.link', 'Remover telefone');
+    tirar.onclick = busy(tirar, async () => { await api.del('/eu/telefone'); toast('Telefone removido.'); route(); });
+    return h('section.card', h('h2', 'Telefone confirmado ✓'),
+      h('p.pequeno', 'Seu perfil mostra o selo "telefone confirmado". Ninguém vê o número, e nós guardamos só um código derivado dele.'), tirar);
+  }
+  const numero = h('input', { type: 'tel', inputMode: 'tel', autocomplete: 'tel-national', placeholder: '(11) 91234-5678', 'aria-label': 'Celular com DDD' });
+  const codigo = h('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: 'Código de 6 dígitos', 'aria-label': 'Código recebido por SMS', hidden: true });
+  const enviar = h('button.secundario', { type: 'button' }, 'Enviar código por SMS');
+  const confirmar = h('button', { type: 'button', hidden: true }, 'Confirmar');
+  enviar.onclick = busy(enviar, async () => {
+    await api.post('/eu/telefone/codigo', { telefone: numero.value });
+    codigo.hidden = false; confirmar.hidden = false; codigo.focus(); toast('Código enviado.');
+  });
+  confirmar.onclick = busy(confirmar, async () => { await api.post('/eu/telefone/verificar', { codigo: codigo.value }); toast('Telefone confirmado.'); route(); });
+  return h('section.card', h('h2', 'Confirmar telefone (opcional)'),
+    h('p.pequeno', 'Ganha o selo "telefone confirmado" no perfil, o que ajuda os outros a confiar que você é uma pessoa real. O telefone nunca serve para entrar, ninguém vê o número e você pode remover quando quiser.'),
+    numero, enviar, codigo, confirmar);
 }
 
 // Apoio voluntário: só a chave e o código do Pix. O app não fica sabendo quem pagou.
