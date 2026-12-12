@@ -36,7 +36,7 @@ services:
       - uploads:/data/uploads
 
   # Caixa de e-mail falsa para desenvolvimento: os códigos de login aparecem aqui.
-  # Em produção, configure SMTP_HOST etc. no .env e remova este serviço.
+  # Em produção, configure SMTP_HOST etc. no .env (guia em deploy/OPERACAO.md); aí o Mailpit fica sem uso.
   mailpit:
     image: axllent/mailpit:latest
     restart: unless-stopped
