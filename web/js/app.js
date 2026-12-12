@@ -13,6 +13,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 const routes = {
   '': home, entrar: entrar, perfil: perfil, hoje: hoje, curtidas: curtidas,
   conversas: conversas, conversa: conversa, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
+  consentimento: consentimento,
 };
 
 async function route() {
@@ -22,7 +23,8 @@ async function route() {
   try {
     if (!['entrar', 'algoritmo', ''].includes(name)) await ensureMe();
     if (me?.status === 'suspended' && name !== 'conta') return suspensa();
-    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar'].includes(name) && !(me.admin && name === 'moderacao')) return go('perfil');
+    if (me?.consentimento_pendente && !['consentimento', 'conta', 'algoritmo', 'entrar'].includes(name)) return go('consentimento');
+    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name) && !(me.admin && name === 'moderacao')) return go('perfil');
     updateNav(name);
     await view(arg);
   } catch (err) {
@@ -91,9 +93,12 @@ async function entrar() {
         h('dt', 'Nome'), h('dd', inst.nome),
         h('dt', 'Quem administra'), h('dd', inst.administracao),
         h('dt', 'Onde ficam os dados'), h('dd', inst.onde_ficam_os_dados),
+        h('dt', 'Responsável pelos dados'), h('dd', inst.controlador),
+        h('dt', 'Encarregado (DPO)'), h('dd', inst.encarregado.nome, inst.encarregado.email && ` · ${inst.encarregado.email}`),
         h('dt', 'Licença'), h('dd', inst.licenca)),
       h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas')),
-    h('p.pequeno', 'Só para maiores de 18 anos.'),
+    h('p.pequeno', 'Só para maiores de 18 anos. ', h('a', { href: '/termos.html' }, 'Termos de uso'), ' · ',
+      h('a', { href: '/privacidade.html' }, 'Política de privacidade')),
   );
   email.focus();
 }
@@ -111,6 +116,39 @@ function codigo(email) {
   });
   render(h('h1', 'Confira seu e-mail'), form);
   input.focus();
+}
+
+// Aceite dos termos e consentimento específico para dados sensíveis (LGPD art. 11).
+// Aparece no primeiro acesso, quando os termos mudam e depois de retirar o consentimento.
+function consentimento() {
+  document.getElementById('nav').hidden = true;
+  const c = me.consentimento;
+  const atualizou = c.termos_versao_aceita && c.termos_versao_aceita !== c.versao_termos_atual;
+  const termos = h('input', { type: 'checkbox', required: true, checked: !atualizou && Boolean(c.termos_aceitos_em) });
+  const sensiveis = h('input', { type: 'checkbox', required: true, checked: Boolean(c.dados_sensiveis_em) });
+  const btn = h('button', { type: 'submit' }, 'Continuar');
+  const form = h('form',
+    atualizou && h('p.aviso', 'Os termos ou a política de privacidade mudaram. Leia e aceite de novo para continuar.'),
+    h('section.card', h('h2', 'Termos e privacidade'),
+      h('p', 'Leia a ', h('a', { href: '/privacidade.html', target: '_blank' }, 'política de privacidade'), ' e os ',
+        h('a', { href: '/termos.html', target: '_blank' }, 'termos de uso'), '.'),
+      h('label.inline', termos, ' Li e aceito os termos de uso e a política de privacidade.')),
+    h('section.card', h('h2', 'Dados sensíveis'),
+      h('p', 'Para sugerir pessoas, o Laço usa o seu ', h('strong', 'gênero'), ', ', h('strong', 'por quem você tem interesse'), ' e a sua ',
+        h('strong', 'intenção'), '. A lei trata isso como dado sensível, porque revela a sua vida sexual.'),
+      h('ul.pequeno',
+        h('li', 'Usamos só para filtrar sugestões dos dois lados. Seu interesse não aparece no seu perfil.'),
+        h('li', 'Não vendemos, não compartilhamos e não usamos para anúncios.'),
+        h('li', 'Você pode retirar esta autorização a qualquer momento em Conta → Seus dados. Aí você sai das sugestões.')),
+      h('label.inline', sensiveis, ' Autorizo o uso do meu gênero, interesse e intenção para as sugestões.')),
+    h('div.acoes', btn));
+  form.onsubmit = busy(btn, async () => {
+    await api.post('/eu/consentimento', { termos: true, dados_sensiveis: true });
+    await ensureMe(true);
+    go(me.perfil_completo ? 'hoje' : 'perfil');
+  });
+  render(h('h1', 'Antes de começar'), form,
+    h('p.pequeno', 'Não quer aceitar? Você ainda pode ', h('a', { href: '#/conta' }, 'baixar seus dados ou apagar a conta'), '.'));
 }
 
 function checkboxes(name, options, selected) {
@@ -388,9 +426,25 @@ async function conta() {
       h('p.pequeno', pausado ? 'Seu perfil está pausado.' : 'Pausar esconde seu perfil sem perder as conversas.'), pauseBtn),
     h('section.card', h('h2', 'Seus dados'),
       h('a.botao.secundario', { href: '/api/eu/exportar', download: 'meus-dados-laco.json' }, 'Baixar todos os meus dados'),
-      h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas')),
+      h('p.pequeno', me.consentimento.dados_sensiveis_em
+        ? `Você autorizou o uso de gênero, interesse e intenção em ${new Date(me.consentimento.dados_sensiveis_em).toLocaleDateString('pt-BR')}.`
+        : 'Você não autorizou o uso de gênero, interesse e intenção, então não aparece nas sugestões.'),
+      me.consentimento.dados_sensiveis_em ? retirarBtn() : h('a.botao', { href: '#/consentimento' }, 'Autorizar'),
+      h('p', h('a', { href: '/privacidade.html' }, 'Política de privacidade'), ' · ', h('a', { href: '/termos.html' }, 'Termos de uso'),
+        ' · ', h('a', { href: '#/algoritmo' }, 'Como as sugestões são escolhidas'))),
     me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias')),
     h('div.acoes', sairBtn, apagarBtn));
+}
+
+function retirarBtn() {
+  const b = h('button.link.perigo', 'Retirar autorização de dados sensíveis');
+  b.onclick = busy(b, async () => {
+    if (!window.confirm('Seu gênero continua no perfil, mas o interesse e a intenção são apagados e você sai das sugestões. As conversas ficam guardadas, mas só abrem de novo quando você autorizar outra vez. Retirar?')) return;
+    await api.post('/eu/consentimento', { dados_sensiveis: false });
+    toast('Autorização retirada.');
+    route();
+  });
+  return b;
 }
 
 function apagarContaBtn() {
