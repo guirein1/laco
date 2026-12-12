@@ -13,7 +13,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 const routes = {
   '': home, entrar: entrar, perfil: perfil, hoje: hoje, curtidas: curtidas,
   conversas: conversas, conversa: conversa, encontro: encontro, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
-  verificacao: verificacao, verificacoes: verificacoes, consentimento: consentimento,
+  verificacao: verificacao, verificacoes: verificacoes, consentimento: consentimento, moderar: moderar,
 };
 
 async function route() {
@@ -24,9 +24,9 @@ async function route() {
     if (!['entrar', 'algoritmo', ''].includes(name)) await ensureMe();
     if (me?.status === 'suspended' && name !== 'conta') return suspensa();
     if (me?.consentimento_pendente && !['consentimento', 'conta', 'algoritmo', 'entrar'].includes(name)) return go('consentimento');
-    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name) && !(me.admin && name === 'moderacao')) return go('perfil');
+    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name) && !(me.admin && ['moderacao', 'moderar'].includes(name))) return go('perfil');
     if (me?.perfil_completo && !me.idade_verificada && !['verificacao', 'perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name)
-      && !(me.admin && ['moderacao', 'verificacoes'].includes(name))) return go('verificacao');
+      && !(me.admin && ['moderacao', 'verificacoes', 'moderar'].includes(name))) return go('verificacao');
     updateNav(name);
     if (me?.avisos?.length) mostrarAviso(me.avisos.shift());
     await view(arg);
@@ -472,7 +472,8 @@ async function conta() {
   const sairBtn = h('button.secundario', 'Sair');
   sairBtn.onclick = busy(sairBtn, async () => { await api.post('/sair'); me = null; stopLive?.(); stopLive = null; go('entrar'); });
 
-  const [inst, tel] = await Promise.all([api.get('/instancia').catch(() => null), api.get('/eu/telefone').catch(() => null)]);
+  const [inst, tel, mod] = await Promise.all([api.get('/instancia').catch(() => null), api.get('/eu/telefone').catch(() => null),
+    api.get('/moderacao/eu').catch(() => null)]);
   render(h('h1', 'Conta'),
     h('section.card', h('h2', me.nome), h('p.pequeno', me.email), h('a.botao', { href: '#/perfil' }, 'Editar perfil')),
     h('section.card', h('h2', 'Privacidade'),
@@ -490,7 +491,35 @@ async function conta() {
     inst?.apoio && apoioCard(inst.apoio),
     me.admin && h('section.card', h('h2', 'Moderação'), h('a.botao', { href: '#/moderacao' }, 'Abrir fila de denúncias'),
       h('a.botao.secundario', { href: '#/verificacoes' }, 'Verificações de idade')),
+    mod && moderarCard(mod),
     h('div.acoes', sairBtn, apagarBtn));
+}
+
+// Moderação comunitária: candidatura para quem ainda não modera, atalho para quem já modera.
+function moderarCard(mod) {
+  if (mod.nivel > 0) {
+    return h('section.card', h('h2', 'Moderação comunitária'), h('p.pequeno', `Seu nível: ${mod.nivel_nome}.`),
+      h('a.botao.secundario', { href: '#/moderar' }, 'Abrir painel de moderação'));
+  }
+  const intro = h('p.pequeno', 'Moderadores da comunidade ajudam a decidir denúncias e fotos. Cada caso é visto por duas pessoas que não sabem o voto uma da outra. '
+    + 'Há limite de tempo por dia, e por enquanto é trabalho voluntário.');
+  if (!mod.pode_se_candidatar) {
+    return h('section.card', h('h2', 'Moderação comunitária'), intro,
+      mod.candidatura?.status === 'recusada' && mod.candidatura.motivo && h('p.pequeno', 'Última candidatura recusada: ', mod.candidatura.motivo),
+      h('p', mod.motivo));
+  }
+  const motivo = h('textarea', { rows: 3, maxLength: 2000, placeholder: 'Por que você quer moderar?', 'aria-label': 'Por que você quer moderar?' });
+  const disp = h('input', { maxLength: 300, placeholder: 'Disponibilidade, por exemplo: 2 horas por semana', 'aria-label': 'Disponibilidade' });
+  const aceito = h('input', { type: 'checkbox' });
+  const enviar = h('button', 'Enviar candidatura');
+  enviar.onclick = busy(enviar, async () => {
+    const r = await api.post('/moderacao/candidatura', { motivacao: motivo.value, disponibilidade: disp.value, aceito_codigo: aceito.checked });
+    toast(r.mensagem); route();
+  });
+  return h('section.card', h('h2', 'Quero moderar'), intro,
+    mod.candidatura?.status === 'recusada' && mod.candidatura.motivo && h('p.pequeno', 'Última candidatura recusada: ', mod.candidatura.motivo),
+    h('details', h('summary', 'Código de conduta'), h('ul', mod.codigo_de_conduta.map((t) => h('li', t)))),
+    motivo, disp, h('label.inline', aceito, ' Li e aceito o código de conduta'), enviar);
 }
 
 // Telefone confirmado por SMS: opcional, só vira um selo no perfil. Nunca serve para entrar.
@@ -597,6 +626,8 @@ async function algoritmo() {
 const ACOES_REGISTRO = {
   sinalizacao_automatica: 'Sinalização automática', denuncia_arquivar: 'Arquivou denúncia', denuncia_suspender: 'Suspendeu conta',
   denuncia_remover_foto: 'Removeu foto', recurso_aceitar: 'Aceitou recurso', recurso_negar: 'Negou recurso',
+  moderador_aprovado: 'Aprovou moderador', moderador_recusado: 'Recusou candidatura', moderador_apoiado: 'Apoiou candidatura',
+  moderador_nivel: 'Mudou nível de moderador', moderador_removido: 'Removeu moderador', termo_confidencialidade: 'Assinou termo de confidencialidade',
 };
 
 async function moderacao(status = 'aberta') {
@@ -656,6 +687,52 @@ async function moderacaoRegistro() {
       h('p', h('strong', ACOES_REGISTRO[l.acao] || l.acao), ` · ${l.pessoa?.nome || '(conta apagada)'}`),
       h('p.pequeno', `${new Date(l.em).toLocaleString('pt-BR')} · por ${l.quem}${l.dados?.no_prazo === false ? ' · fora do prazo' : ''}`),
       l.motivo && h('blockquote', l.motivo)))));
+}
+
+// ---------- moderação comunitária ----------
+const CAMINHOS = { indicacao: 'indicação', entrevista: 'entrevista' };
+
+async function moderar() {
+  const eu = await api.get('/moderacao/eu');
+  if (eu.nivel === 0) return go('conta');
+  const [cands, mods] = await Promise.all([
+    eu.nivel >= 2 ? api.get('/moderacao/candidaturas') : [],
+    eu.gestor ? api.get('/moderacao/moderadores') : [],
+  ]);
+  const acao = (url, body, msg, method = 'post') => async () => {
+    try { const r = await api[method](url, body()); toast(r.status === 'pendente' ? `Apoio registrado. Falta ${r.faltam}.` : msg); moderar(); } catch (e) { toast(e.message); }
+  };
+  const assinar = h('button.secundario', 'Li e assino o termo');
+  assinar.onclick = busy(assinar, async () => { await api.post('/moderacao/termo', { aceito: true }); toast('Termo assinado.'); moderar(); });
+  render(h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Voltar' }, '←'), h('h1', 'Painel de moderação')),
+    h('section.card', h('h2', eu.gestor ? 'Gestor da instância' : `Nível: ${eu.nivel_nome}`),
+      h('p.pequeno', 'A fila com dupla checagem cega chega na próxima versão. Por enquanto este painel cuida de candidaturas e níveis.')),
+    !eu.termo_assinado_em && h('section.card', h('h2', 'Termo de confidencialidade'), h('p.pequeno', eu.termo),
+      h('p.pequeno', 'Obrigatório para o nível de confiança máxima (documentos e recursos).'), assinar),
+    eu.nivel >= 2 && [h('h2', 'Candidaturas'),
+      cands.length === 0 && h('p.pequeno', 'Nenhuma candidatura pendente.'),
+      cands.map((c) => h('section.card', h('h2', c.nome),
+        h('p.pequeno', `${c.cidade || 'cidade não informada'} · conta desde ${new Date(c.conta_desde).toLocaleDateString('pt-BR')} · ${c.disponibilidade}`),
+        h('blockquote', c.motivacao),
+        c.apoios.length > 0 && h('p.pequeno', `Apoios: ${c.apoios.map((a) => CAMINHOS[a.caminho] + (a.meu ? ' (seu)' : '')).join(', ')}`),
+        h('div.acoes',
+          h('button.secundario', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'apoiar', caminho: 'indicacao' }), 'Aprovada.') }, 'Apoiar por indicação'),
+          eu.nivel >= 3 && h('button.secundario', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'apoiar', caminho: 'entrevista' }), 'Aprovada.') }, 'Fiz a entrevista'),
+          eu.gestor && h('button.perigo', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'recusar', motivo: window.prompt('Motivo da recusa (a pessoa vai ler):') }), 'Recusada.') }, 'Recusar'),
+          eu.gestor && h('button', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'aprovar' }), 'Aprovada.') }, 'Aprovar'))))],
+    eu.gestor && [h('h2', 'Moderadores'),
+      mods.length === 0 && h('p.pequeno', 'Ninguém ainda.'),
+      mods.map((m) => {
+        const nivel = h('select', { 'aria-label': `Nível de ${m.nome}` }, [0, 1, 2, 3].map((n) => h('option', { value: n, selected: n === m.nivel }, ['Remover', 'Aprendiz', 'Moderador', 'Confiança máxima'][n])));
+        const salvar = h('button.secundario', 'Salvar');
+        salvar.onclick = busy(salvar, async () => {
+          const motivo = window.prompt('Motivo da mudança (fica no registro):'); if (!motivo) return;
+          const banir = nivel.value === '0' && window.confirm('Remover por má conduta? A pessoa não poderá se candidatar de novo.');
+          await api.put(`/moderacao/moderadores/${m.id}`, { nivel: Number(nivel.value), motivo, banir }); toast('Nível atualizado.'); moderar();
+        });
+        return h('section.card', h('h2', m.nome || m.email), h('p.pequeno', `${m.nivel_nome} desde ${new Date(m.desde).toLocaleDateString('pt-BR')}${m.termo_assinado ? ' · termo assinado' : ''}`),
+          h('div.acoes', nivel, salvar));
+      })]);
 }
 
 // ---------- verificação de idade (ECA Digital) ----------
