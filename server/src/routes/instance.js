@@ -2,6 +2,7 @@
 // Ficha pública da instância e algoritmo publicado: visíveis antes do cadastro.
 import { config } from '../config.js';
 import { publicAlgorithm } from '../matching.js';
+import { instanceNumbers } from '../metrics.js';
 import { RETENTION, TERMS_VERSION } from '../privacy.js';
 
 export default async function instanceRoutes(app) {
@@ -19,4 +20,5 @@ export default async function instanceRoutes(app) {
     versao_algoritmo: publicAlgorithm().versao,
   }));
   app.get('/instancia/algoritmo', async () => publicAlgorithm());
+  app.get('/instancia/numeros', async () => instanceNumbers(app.db));
 }
