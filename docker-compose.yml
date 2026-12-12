@@ -34,6 +34,8 @@ services:
       - "${LACO_PORT:-3000}:3000"
     volumes:
       - uploads:/data/uploads
+      # modelo de detecção de nudez (~90 MB), baixado uma vez na primeira subida
+      - modelos:/data/modelos
 
   # Caixa de e-mail falsa para desenvolvimento: os códigos de login aparecem aqui.
   # Em produção, configure SMTP_HOST etc. no .env e remova este serviço.
@@ -46,3 +48,4 @@ services:
 volumes:
   db:
   uploads:
+  modelos:

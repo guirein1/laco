@@ -42,8 +42,8 @@ Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`.
 | Curtidas | Curtir o perfil, uma foto ou uma resposta, com comentário. Quem te curtiu aparece para todo mundo, de graça. |
 | Conversas | No máximo 5 ativas. Encerrar com despedida pronta libera espaço e apaga a conversa dos dois lados. Tempo real por WebSocket. |
 | Alerta de golpe | Aviso para quem recebe quando a mensagem fala de Pix, dinheiro, investimento, link ou pede para ir para o WhatsApp. Não bloqueia nada. |
-| Segurança | Denúncia em dois toques com as mensagens anexadas, bloqueio, fotos só para quem está logado e não foi bloqueado. |
-| Moderação | Fila com prioridade para golpe, violência e menor de idade. Toda decisão exige motivo, que a pessoa vê. Recurso analisado depois. |
+| Segurança | Denúncia em dois toques, escolhendo o trecho da conversa que vira prova; bloqueio; fotos só para quem está logado e não foi bloqueado. |
+| Moderação | Fila com prioridade e prazo (2 h para violência e menor de idade, 12 h para golpe e nudez, 24 h o resto). Detecção automática, rodando na própria máquina e sem API paga: nudez em fotos (modelo aberto, a foto fica escondida até alguém olhar), a mesma foto em outra conta (perfil falso) e o mesmo pedido de dinheiro para 3+ pessoas. A máquina só sinaliza; quem decide é uma pessoa. Toda decisão exige motivo e fica num registro que não se apaga. Recurso analisado depois. |
 | Seus dados | Pausar, modo discreto (só aparece para quem você curtiu), baixar tudo em JSON e apagar a conta em um passo. |
 | Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
 

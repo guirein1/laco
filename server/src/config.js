@@ -32,4 +32,12 @@ export const config = {
     sourceUrl: env.SOURCE_URL || '',
   },
   timezone: env.TZ_INSTANCE || 'America/Sao_Paulo',
+  moderation: {
+    // Detecção de nudez nas fotos, rodando na própria máquina (0 desliga)
+    nudity: env.NUDEZ_DETECCAO !== '0',
+    // Acima deste valor (0 a 1) a foto fica escondida até a moderação olhar
+    nudityThreshold: Number(env.NUDEZ_LIMIAR || 0.8),
+    nudityModel: env.NUDEZ_MODELO || 'onnx-community/nsfw_image_detection-ONNX',
+    modelsDir: env.MODELS_DIR || new URL('../../data/modelos/', import.meta.url).pathname,
+  },
 };

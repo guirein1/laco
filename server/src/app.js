@@ -17,13 +17,15 @@ import safetyRoutes from './routes/safety.js';
 import accountRoutes from './routes/account.js';
 import adminRoutes from './routes/admin.js';
 import instanceRoutes from './routes/instance.js';
+import { nudityScore } from './moderation.js';
 
 
 
-export async function buildApp({ pool, logger = true } = {}) {
+export async function buildApp({ pool, logger = true, nudity = nudityScore } = {}) {
   const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
   app.decorate('db', pool);
   app.decorate('hub', new Hub());
+  app.decorate('nudityScore', nudity);
 
   await mkdir(config.uploadsDir, { recursive: true });
 
