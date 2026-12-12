@@ -2,7 +2,7 @@
 // Moderadores da comunidade: candidatura, aprovação (gestor, indicação ou entrevista) e níveis de confiança.
 // Desenho completo: docs/POTE_MODERACAO.md.
 import { config } from '../config.js';
-import { castVote, createGold, modStats, nextCase } from '../community.js';
+import { castVote, createGold, modStats, nextCase, usage } from '../community.js';
 import { logDecision } from '../moderation.js';
 import { fail, uuid } from '../util.js';
 
@@ -71,6 +71,8 @@ export default async function moderatorRoutes(app) {
       codigo_de_conduta: CONDUCT,
       treinado: Boolean(u.mod_trained_at) || u.is_admin,
       estatisticas: modLevel(u) > 0 ? await modStats(db, u.id) : null,
+      pausado: Boolean(u.mod_paused_at),
+      uso: modLevel(u) > 0 ? await usage(db, u.id) : null,
       candidatura: c ? { status: c.status, em: c.created_at, motivo: c.status === 'recusada' ? c.decision_note : null } : null,
       pode_se_candidatar: !why,
       motivo: why,
@@ -154,7 +156,16 @@ export default async function moderatorRoutes(app) {
   // Fila comunitária: o servidor sorteia o próximo caso. Nunca mostra o voto do par.
   app.get('/moderacao/caso', { preHandler: requireLevel(1) }, async (req) => {
     const caso = await nextCase(app, req.user);
+    if (caso?.parar) return { caso: null, mensagem: caso.parar.motivo, pausa_ate: caso.parar.ate ?? null };
     return caso ? { caso } : { caso: null, mensagem: 'Nada na fila para você agora. Obrigado!' };
+  });
+
+  // Pausar ou voltar: sem justificativa e sem perder o nível. Pausar devolve o caso aberto para a fila.
+  app.post('/moderacao/pausa', { preHandler: requireLevel(1) }, async (req) => {
+    const paused = req.body?.pausado === true;
+    await db.query('UPDATE users SET mod_paused_at = CASE WHEN $2 THEN now() END WHERE id = $1', [req.user.id, paused]);
+    if (paused) await db.query('DELETE FROM mod_assignments WHERE moderator_id = $1 AND voted_at IS NULL', [req.user.id]);
+    return { ok: true, pausado: paused };
   });
 
   app.post('/moderacao/caso/:id', { preHandler: requireLevel(1) }, async (req) =>
