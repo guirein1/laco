@@ -10,7 +10,7 @@ O pote é um complemento, não uma renda. Por enquanto a moderação comunitári
 | --- | --- | --- |
 | 1 | Candidatura, aprovação (gestor, indicação de dois moderadores ou entrevista) e níveis de confiança | Feita |
 | 2 | Dupla checagem cega com sorteio, desempate por nível 3 e casos de gabarito | Feita |
-| 3 | Limites de tempo e pausa | A fazer |
+| 3 | Limites de tempo e pausa | Feita |
 | 4 | Cálculo do pote e painel público das contas, sem pagamento | A fazer |
 
 ## Candidatura e níveis
@@ -35,8 +35,23 @@ O pote é um complemento, não uma renda. Por enquanto a moderação comunitári
 - Aprendiz sobe para nível 2 sozinho com `MOD_PROMOCAO_CASOS` decisões (padrão 500), pelo menos 20 julgadas e precisão de 92%.
 - O gestor continua decidindo direto na fila antiga quando precisar; a primeira decisão vale.
 
+## Limites e pausa
+
+Humanos dos dois lados: ao bater um limite, a fila para de entregar casos, então não existe como ganhar mais trabalhando mais.
+
+| Limite | Padrão | Teto | Variável |
+| --- | --- | --- | --- |
+| Sessão seguida | 45 min, depois 15 min de pausa | 60 min | `MOD_LIMITE_SESSAO_MIN`, `MOD_PAUSA_MIN` (mínimo 10) |
+| Por dia | 120 min ou 120 casos | 240 min ou 240 casos | `MOD_LIMITE_DIA_MIN`, `MOD_LIMITE_DIA_CASOS` |
+| Nos últimos 7 dias | 480 min em até 5 dias | 960 min, 6 dias | `MOD_LIMITE_SEMANA_MIN`, `MOD_LIMITE_SEMANA_DIAS` |
+| Nudez, conteúdo sexual e violência | 30 por dia | 60 | `MOD_LIMITE_PESADOS_DIA` |
+
+- O tempo de um caso vai de receber a votar, com teto no prazo de 30 minutos.
+- Valores acima do teto são ignorados: a instância não consegue configurar jornada longa.
+- Quem modera pode pausar quando quiser, sem justificativa e sem perder o nível. Pausar devolve o caso aberto para a fila.
+- Depois de um caso urgente (ameaça, violência, menor de idade), o app sugere uma pausa.
+
 ## Regras que valem para as próximas fases
 
-- Limites padrão: 45 minutos seguidos, 2 horas ou 120 casos por dia, 8 horas e 5 dias por semana, 30 casos de nudez por dia. Ao bater o limite, a fila para de entregar casos.
 - Pote: `P = f × (receita − custos − reserva)`, pontos `S = √volume × precisão²`, parte `min(P × S / ΣS, teto)`. Precisão abaixo de 80% não participa. Sobra do teto volta para a reserva.
 - Em instâncias self-host o pote vem desligado, e quem paga e responde por vínculo, impostos e LGPD é o gestor da instância.

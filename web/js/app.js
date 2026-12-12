@@ -713,7 +713,10 @@ async function moderar(sub) {
     h('section.card', h('h2', eu.gestor ? 'Gestor da instância' : `Nível: ${eu.nivel_nome}`),
       eu.estatisticas && h('p.pequeno', `${eu.estatisticas.volume} decisões · precisão ${eu.estatisticas.precisao == null ? 'ainda sem medida' : `${Math.round(eu.estatisticas.precisao * 100)}%`}`),
       h('p.pequeno', 'Cada caso é visto por duas pessoas sorteadas, que não sabem o voto uma da outra. Alguns casos já foram decididos e servem para medir a precisão.'),
-      h('a.botao', { href: '#/moderar/caso' }, eu.treinado ? 'Pegar próximo caso' : 'Começar o treino')),
+      eu.uso && h('p.pequeno', `Hoje: ${eu.uso.hoje_min} de ${eu.uso.limites.dayMinutes} min · ${eu.uso.hoje_casos} de ${eu.uso.limites.dayCases} casos. `
+        + `Semana: ${Math.round(eu.uso.semana_min / 6) / 10} de ${eu.uso.limites.weekMinutes / 60} h em ${eu.uso.dias_semana} de ${eu.uso.limites.weekDays} dias.`),
+      eu.pausado ? h('p', 'Sua moderação está pausada.') : h('a.botao', { href: '#/moderar/caso' }, eu.treinado ? 'Pegar próximo caso' : 'Começar o treino'),
+      pausaBtn(eu.pausado)),
     !eu.termo_assinado_em && h('section.card', h('h2', 'Termo de confidencialidade'), h('p.pequeno', eu.termo),
       h('p.pequeno', 'Obrigatório para o nível de confiança máxima (documentos e recursos).'), assinar),
     eu.nivel >= 2 && [h('h2', 'Candidaturas'),
@@ -742,11 +745,21 @@ async function moderar(sub) {
       })]);
 }
 
+function pausaBtn(pausado) {
+  const b = h('button.secundario', pausado ? 'Voltar a moderar' : 'Pausar a moderação');
+  b.onclick = busy(b, async () => { await api.post('/moderacao/pausa', { pausado: !pausado }); toast(pausado ? 'Bem-vindo(a) de volta.' : 'Moderação pausada. Seu nível continua.'); moderar(); });
+  return b;
+}
+
 // Um caso por vez, sorteado pelo servidor. O voto do par nunca aparece.
 async function moderarCaso() {
   const voltar = h('header.topo', h('a', { href: '#/moderar', 'aria-label': 'Voltar' }, '←'), h('h1', 'Caso'));
-  const { caso, mensagem } = await api.get('/moderacao/caso');
-  if (!caso) return render(voltar, h('section.card', h('p', mensagem), h('a.botao.secundario', { href: '#/moderar' }, 'Voltar ao painel')));
+  const { caso, mensagem, pausa_ate: ate } = await api.get('/moderacao/caso');
+  if (!caso) {
+    return render(voltar, h('section.card', h('p', mensagem),
+      ate && h('p.pequeno', `A fila volta às ${new Date(ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`),
+      h('a.botao.secundario', { href: '#/moderar' }, 'Voltar ao painel')));
+  }
   const motivo = h('textarea', { rows: 3, maxLength: 1000, placeholder: 'Motivo da decisão (a pessoa vai ler)', 'aria-label': 'Motivo da decisão' });
   const votar = (voto, label, cls) => {
     const b = h(`button.${cls}`, label);
@@ -755,7 +768,8 @@ async function moderarCaso() {
       if (r.treino?.aprovado === true) toast('Treino concluído. Agora você recebe casos de verdade.');
       else if (r.treino?.aprovado === false) toast(`Você acertou ${r.treino.acertos} de ${r.treino.feitos}. O treino recomeça.`);
       else if (r.treino) toast(`Treino: ${r.treino.feitos} de ${r.treino.necessarios}.`);
-      else toast('Voto registrado.');
+      else toast(r.pausa_sugerida ? 'Voto registrado. Esse caso foi pesado: que tal uma pausa antes do próximo?' : 'Voto registrado.');
+      if (r.pausa_sugerida) return moderar();
       moderarCaso();
     });
     return b;

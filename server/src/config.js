@@ -89,5 +89,16 @@ export const config = {
     promotionPrecision: 0.92,
     // tempo para votar depois de receber o caso
     assignmentMinutes: 30,
+    // Limites de quem modera. Os tetos (Math.min) impedem que a instância configure jornada longa.
+    limits: {
+      sessionMinutes: Math.min(int(env.MOD_LIMITE_SESSAO_MIN, 45), 60),
+      breakMinutes: Math.max(int(env.MOD_PAUSA_MIN, 15), 10),
+      dayMinutes: Math.min(int(env.MOD_LIMITE_DIA_MIN, 120), 240),
+      dayCases: Math.min(int(env.MOD_LIMITE_DIA_CASOS, 120), 240),
+      weekMinutes: Math.min(int(env.MOD_LIMITE_SEMANA_MIN, 480), 960),
+      weekDays: Math.min(int(env.MOD_LIMITE_SEMANA_DIAS, 5), 6),
+      // nudez, conteúdo sexual e violência por dia
+      heavyCases: Math.min(int(env.MOD_LIMITE_PESADOS_DIA, 30), 60),
+    },
   },
 };
