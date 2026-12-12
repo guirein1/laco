@@ -21,7 +21,7 @@ export async function findCandidates(db, me, day) {
        (SELECT count(*)::int FROM suggestions s WHERE s.target_id = u.id AND s.day = $2::date) AS exposure_today,
        (SELECT count(*)::int FROM suggestions s WHERE s.target_id = u.id AND s.day > $2::date - 7) AS exposure_7d
      FROM users u
-     WHERE u.id <> $1 AND u.status = 'active' AND u.onboarded
+     WHERE u.id <> $1 AND u.status = 'active' AND u.onboarded AND u.sensitive_consent_at IS NOT NULL
        AND u.last_seen_at > now() - make_interval(days => $3)
        AND u.gender = ANY($4::text[]) AND $5 = ANY(u.interested_in)
        AND date_part('year', age(u.birthdate)) BETWEEN $6 AND $7
@@ -70,7 +70,7 @@ export default async function discoverRoutes(app) {
 
     const { rows } = await db.query(
       `SELECT s.target_id, s.reasons FROM suggestions s
-       JOIN users u ON u.id = s.target_id AND u.status = 'active'
+       JOIN users u ON u.id = s.target_id AND u.status = 'active' AND u.sensitive_consent_at IS NOT NULL
        WHERE s.user_id = $1 AND s.day = $2
          AND NOT EXISTS (SELECT 1 FROM likes l WHERE l.from_id = $1 AND l.to_id = s.target_id)
          AND NOT EXISTS (SELECT 1 FROM passes p WHERE p.from_id = $1 AND p.to_id = s.target_id)
@@ -93,7 +93,7 @@ export default async function discoverRoutes(app) {
     const me = req.user;
     const { rows } = await db.query(
       `SELECT l.from_id, l.target_kind, l.target_ref, l.comment, l.created_at FROM likes l
-       JOIN users u ON u.id = l.from_id AND u.status = 'active'
+       JOIN users u ON u.id = l.from_id AND u.status = 'active' AND u.sensitive_consent_at IS NOT NULL
        WHERE l.to_id = $1
          AND NOT EXISTS (SELECT 1 FROM likes x WHERE x.from_id = $1 AND x.to_id = l.from_id)
          AND NOT EXISTS (SELECT 1 FROM passes p WHERE p.from_id = $1 AND p.to_id = l.from_id)
