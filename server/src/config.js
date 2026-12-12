@@ -76,5 +76,7 @@ export const config = {
     nudityThreshold: Number(env.NUDEZ_LIMIAR || 0.8),
     nudityModel: env.NUDEZ_MODELO || 'onnx-community/nsfw_image_detection-ONNX',
     modelsDir: env.MODELS_DIR || new URL('../../data/modelos/', import.meta.url).pathname,
+    // Conta precisa ter esta idade (dias) para se candidatar a moderar
+    candidateMinDays: int(env.MOD_CONTA_MIN_DIAS, 90),
   },
 };
