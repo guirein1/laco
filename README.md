@@ -42,8 +42,8 @@ Para testar no celular na mesma rede Wi-Fi, abra `http://IP-DO-COMPUTADOR:3000`.
 | Curtidas | Curtir o perfil, uma foto ou uma resposta, com comentário. Quem te curtiu aparece para todo mundo, de graça. |
 | Conversas | No máximo 5 ativas. Encerrar com despedida pronta libera espaço e apaga a conversa dos dois lados. Tempo real por WebSocket. |
 | Alerta de golpe | Aviso para quem recebe quando a mensagem fala de Pix, dinheiro, investimento, link ou pede para ir para o WhatsApp. Não bloqueia nada. |
-| Segurança | Denúncia em dois toques com as mensagens anexadas, bloqueio, fotos só para quem está logado e não foi bloqueado. |
-| Moderação | Fila com prioridade para golpe, violência e menor de idade. Toda decisão exige motivo, que a pessoa vê. Recurso analisado depois. |
+| Segurança | Denúncia em dois toques, escolhendo o trecho da conversa que vira prova; bloqueio; fotos só para quem está logado e não foi bloqueado. |
+| Moderação | Fila com prioridade e prazo (2 h para violência e menor de idade, 12 h para golpe e nudez, 24 h o resto). Detecção automática, rodando na própria máquina e sem API paga: nudez em fotos (modelo aberto, a foto fica escondida até alguém olhar), a mesma foto em outra conta (perfil falso) e o mesmo pedido de dinheiro para 3+ pessoas. A máquina só sinaliza; quem decide é uma pessoa. Toda decisão exige motivo e fica num registro que não se apaga. Recurso analisado depois. |
 | Seus dados | Termos e política de privacidade, consentimento separado para dados sensíveis, pausar, modo discreto, baixar tudo em JSON, apagar a conta em um passo e prazos de retenção automáticos. |
 | Transparência | Pesos do algoritmo publicados em `/api/instancia/algoritmo` e na tela "Como escolhemos". |
 
@@ -110,7 +110,7 @@ O MVP funciona, mas ainda não está pronto para o público. A ordem combinada �
 
 1. **LGPD.** Política de privacidade e termos de uso em pt-BR, consentimento específico para dados sensíveis (gênero, interesse e intenção revelam vida sexual), direitos do titular (exportar, corrigir, apagar, retirar consentimento), prazos de retenção aplicados pelo servidor, encarregado (DPO) publicado e minimização de dados. Os textos jurídicos precisam de revisão de advogado antes do lançamento.
 2. **Verificação de idade (ECA Digital).** Feito: documento e selfie com revisão humana (veja acima).
-3. **Moderação de verdade.** Detecção de nudez e de golpe nas fotos e mensagens, e painel com fila, prioridades e histórico.
+3. **Moderação de verdade.** Feito: detecção local de nudez, foto repetida e golpe em massa, fila com prazo e registro de decisões.
 4. **Operação.** Backups fora do servidor, monitoramento com alertas e e-mail transacional de verdade (SPF, DKIM, DMARC).
 5. **Plano de encontro.** Compartilhar o encontro com um contato de confiança, check-in e feedback pós-encontro.
 6. **O resto, sem pressa:**

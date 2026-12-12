@@ -10,7 +10,7 @@ export async function loadCards(db, viewer, ids) {
   const { rows: users } = await db.query(
     `SELECT id, display_name, birthdate, gender, intent, bio, city, lat, lon FROM users WHERE id = ANY($1)`, [ids]);
   const { rows: photos } = await db.query(
-    `SELECT id, user_id, filename FROM photos WHERE user_id = ANY($1) ORDER BY position`, [ids]);
+    `SELECT id, user_id, filename FROM photos WHERE user_id = ANY($1) AND review = 'ok' ORDER BY position`, [ids]);
   const { rows: answers } = await db.query(
     `SELECT a.user_id, a.question_id, a.option, q.text, q.options FROM answers a
      JOIN questions q ON q.id = a.question_id WHERE a.user_id = ANY($1) ORDER BY a.question_id`, [ids]);
@@ -41,6 +41,6 @@ export async function refreshOnboarded(db, userId) {
     `UPDATE users u SET onboarded = (
        u.display_name IS NOT NULL AND u.birthdate IS NOT NULL AND u.gender IS NOT NULL
        AND cardinality(u.interested_in) > 0 AND u.intent IS NOT NULL AND u.city IS NOT NULL
-       AND EXISTS (SELECT 1 FROM photos p WHERE p.user_id = u.id))
+       AND EXISTS (SELECT 1 FROM photos p WHERE p.user_id = u.id AND p.review = 'ok'))
      WHERE u.id = $1`, [userId]);
 }

@@ -185,6 +185,7 @@ async function perfil() {
   const drawPhotos = () => {
     fotos.replaceChildren(...me.fotos.map((p) => h('div.foto',
       h('img', { src: p.url, alt: 'Sua foto', loading: 'lazy' }),
+      p.em_analise && h('span.analise', { title: 'Só você vê esta foto até a moderação olhar.' }, 'Em análise'),
       h('button.remover', { type: 'button', 'aria-label': 'Remover foto', onclick: async () => {
         try { await api.del(`/eu/fotos/${p.id}`); me.fotos = me.fotos.filter((x) => x.id !== p.id); drawPhotos(); } catch (e) { toast(e.message); }
       } }, '×'))),
@@ -192,7 +193,7 @@ async function perfil() {
       h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (e) => {
         const file = e.target.files[0]; if (!file) return;
         toast('Enviando foto…');
-        try { me.fotos.push(await api.upload('/eu/fotos', file)); drawPhotos(); } catch (err) { toast(err.message); }
+        try { const f = await api.upload('/eu/fotos', file); me.fotos.push(f); drawPhotos(); if (f.aviso) toast(f.aviso); } catch (err) { toast(err.message); }
       } })));
   };
   drawPhotos();
@@ -385,21 +386,28 @@ async function denunciar(p, mensagens = []) {
   const motivos = await api.get('/denuncia/motivos');
   const sel = h('select', { required: true }, h('option', { value: '' }, 'Escolha o motivo'), Object.entries(motivos).map(([k, v]) => h('option', { value: k }, v)));
   const det = h('textarea', { rows: 3, maxLength: 2000, placeholder: 'O que aconteceu? (opcional)' });
-  const anexar = h('input', { type: 'checkbox', checked: true });
+  // Trecho da conversa: as últimas 30 mensagens vêm marcadas; desmarque o que não quer enviar.
+  const recentes = mensagens.slice(-30);
+  const marcas = recentes.map((m) => h('input', { type: 'checkbox', checked: true, value: m.id }));
+  const trecho = recentes.length > 0 && h('details', h('summary', 'Mensagens anexadas (', h('span.n', recentes.length), ')'),
+    h('p.pequeno', 'Elas viram prova: ficam guardadas mesmo se a conversa for apagada. Desmarque o que não tem a ver.'),
+    h('ul.trecho', recentes.map((m, i) => h('li', { class: m.minha ? 'minha' : 'dela' }, h('label.inline', marcas[i], ' ', m.minha ? 'Você: ' : `${p.nome}: `, m.texto)))));
+  if (trecho) trecho.addEventListener('change', () => { trecho.querySelector('.n').textContent = marcas.filter((c) => c.checked).length; });
   const bloquear = h('input', { type: 'checkbox', checked: true });
   const sendBtn = h('button.perigo', { type: 'button' }, 'Enviar denúncia');
   const blockBtn = h('button.secundario', { type: 'button' }, 'Só bloquear');
   const dlg = h('dialog', h('form', { method: 'dialog' }, h('h2', `Denunciar ${p.nome}`),
     h('label', 'Motivo', sel), h('label', 'Detalhes', det),
-    mensagens.length > 0 && h('label.inline', anexar, ' Anexar as mensagens da conversa'),
+    trecho,
     h('label.inline', bloquear, ' Bloquear também'),
-    h('p.pequeno', 'A moderação responde em até 24 horas. A pessoa não fica sabendo quem denunciou.'),
+    h('p.pequeno', 'A moderação responde em até 24 horas (ameaças e menores de idade, em até 2). A pessoa não fica sabendo quem denunciou.'),
     h('div.acoes', blockBtn, sendBtn),
     h('button.link', { type: 'button', onclick: () => dlg.close() }, 'Cancelar')));
   sendBtn.onclick = busy(sendBtn, async () => {
     if (!sel.value) throw new Error('Escolha um motivo.');
-    await api.post('/denunciar', { usuario: p.id, motivo: sel.value, detalhes: det.value || undefined, anexar_mensagens: anexar.checked, bloquear: bloquear.checked });
-    dlg.close(); toast('Denúncia enviada. Obrigado por avisar.'); go('hoje');
+    const ids = marcas.filter((c) => c.checked).map((c) => c.value);
+    const r = await api.post('/denunciar', { usuario: p.id, motivo: sel.value, detalhes: det.value || undefined, anexar_mensagens: ids.length > 0, mensagens: ids, bloquear: bloquear.checked });
+    dlg.close(); toast(`Denúncia enviada. ${r.prazo}`); go('hoje');
   });
   blockBtn.onclick = busy(blockBtn, async () => { await api.post('/bloquear', { usuario: p.id }); dlg.close(); toast(`${p.nome} foi bloqueado(a).`); go('hoje'); });
   dlg.addEventListener('close', () => dlg.remove());
@@ -489,34 +497,67 @@ async function algoritmo() {
       h('li', `Cada perfil aparece no máximo ${a.limites.teto_exposicao_dia} vezes por dia, somando todo mundo`))));
 }
 
+const ACOES_REGISTRO = {
+  sinalizacao_automatica: 'Sinalização automática', denuncia_arquivar: 'Arquivou denúncia', denuncia_suspender: 'Suspendeu conta',
+  denuncia_remover_foto: 'Removeu foto', recurso_aceitar: 'Aceitou recurso', recurso_negar: 'Negou recurso',
+};
+
 async function moderacao(status = 'aberta') {
+  if (status === 'registro') return moderacaoRegistro();
   const [fila, recursos] = await Promise.all([api.get(`/moderacao/denuncias?status=${status}`), api.get('/moderacao/recursos')]);
   const decide = (url, acao, label, cls) => {
     const b = h(`button.${cls}`, label);
     b.onclick = busy(b, async () => {
-      const motivo = window.prompt('Motivo da decisão (a pessoa vai ler):');
+      const motivo = window.prompt('Motivo da decisão (fica no registro e a pessoa pode ler):');
       if (!motivo) return;
       await api.post(url, { acao, motivo }); toast('Decisão registrada.'); moderacao(status);
     });
     return b;
   };
+  const prazo = (r) => {
+    const min = Math.round((new Date(r.prazo) - Date.now()) / 60000);
+    if (r.atrasada) return `atrasada há ${Math.abs(min) >= 120 ? `${Math.round(-min / 60)} h` : `${-min} min`}`;
+    return `prazo em ${min >= 120 ? `${Math.round(min / 60)} h` : `${min} min`}`;
+  };
+  const abertas = status === 'aberta' ? fila : [];
   render(h('header.topo', h('a', { href: '#/conta', 'aria-label': 'Voltar' }, '←'), h('h1', 'Moderação')),
-    h('div.abas', Object.entries({ aberta: 'Abertas', arquivada: 'Arquivadas', suspensao: 'Com suspensão' }).map(([s, label]) => h('button', { class: s === status ? 'ativo' : 'secundario', onclick: () => moderacao(s) }, label))),
+    h('div.abas', Object.entries({ aberta: 'Fila', arquivada: 'Arquivadas', conteudo_removido: 'Foto removida', suspensao: 'Com suspensão', registro: 'Registro' })
+      .map(([s, label]) => h('button', { class: s === status ? 'ativo' : 'secundario', onclick: () => moderacao(s) }, label))),
+    abertas.length > 0 && h('p.pequeno', `${abertas.length} na fila · ${abertas.filter((r) => r.prioridade === 1).length} urgente(s) · `,
+      h('strong', `${abertas.filter((r) => r.atrasada).length} atrasada(s)`)),
     fila.length === 0 && h('p.pequeno', 'Nada aqui.'),
-    fila.map((r) => h('section.card', { class: r.prioridade ? 'prioridade' : '' },
-      h('h2', r.motivo, r.prioridade && h('span.etiqueta', 'Prioridade')),
-      h('p.pequeno', `${new Date(r.criada_em).toLocaleString('pt-BR')} · denunciado: ${r.denunciado.nome || '(conta apagada)'} · ${r.denunciado.denuncias_contra} denúncia(s) no total`),
+    fila.map((r) => h('section.card', { class: r.prioridade === 1 || r.atrasada ? 'prioridade' : '' },
+      h('h2', r.motivo, h(`span.etiqueta.p${r.prioridade}`, r.prioridade_nome), r.origem === 'automatica' && h('span.etiqueta.auto', 'Automática')),
+      h('p.pequeno', `${new Date(r.criada_em).toLocaleString('pt-BR')} · ${r.quem_denunciou || 'conta apagada'} · denunciado: ${r.denunciado.nome || '(conta apagada)'} · ${r.denunciado.denuncias_contra} denúncia(s) no total`,
+        r.status === 'aberta' && h('strong', ` · ${prazo(r)}`)),
       r.detalhes && h('blockquote', r.detalhes),
-      r.evidencias.length > 0 && h('details', h('summary', `${r.evidencias.length} mensagens anexadas`),
-        h('ul.mensagens', r.evidencias.map((e) => h('li', { class: e.de === 'denunciado' ? 'dela' : 'minha' }, h('p', e.texto))))),
+      // borrada até clicar: protege quem modera de ver nudez sem querer
+      r.foto && h('figure.foto.moderar', h('img.borrada', { src: r.foto.url, alt: 'Foto sinalizada (toque para ver)', onclick: (e) => e.target.classList.toggle('borrada') }),
+        r.foto.nudez != null && h('figcaption.pequeno', `Nudez: ${Math.round(r.foto.nudez * 100)}%${r.foto.em_analise ? ' · escondida' : ''}`)),
+      r.evidencias.length > 0 && h('details', { open: r.status === 'aberta' }, h('summary', `${r.evidencias.length} mensagens anexadas`),
+        h('ul.mensagens', r.evidencias.map((e) => h('li', { class: e.de === 'denunciado' ? 'dela' : 'minha' }, h('p', e.texto),
+          e.alertas?.length > 0 && h('p.pequeno', `alerta: ${e.alertas.join(', ')}`))))),
       r.decisao && h('p', h('strong', 'Decisão: '), r.decisao),
-      r.status === 'aberta' && h('div.acoes', decide(`/moderacao/denuncias/${r.id}`, 'arquivar', 'Arquivar', 'secundario'),
+      r.status === 'aberta' && h('div.acoes',
+        decide(`/moderacao/denuncias/${r.id}`, 'arquivar', r.foto?.em_analise ? 'Liberar foto' : 'Arquivar', 'secundario'),
+        r.foto && decide(`/moderacao/denuncias/${r.id}`, 'remover_foto', 'Remover foto', 'perigo'),
         decide(`/moderacao/denuncias/${r.id}`, 'suspender', 'Suspender conta', 'perigo')))),
-    h('h2', 'Recursos'),
-    recursos.length === 0 && h('p.pequeno', 'Nenhum recurso pendente.'),
-    recursos.map((u) => h('section.card', h('h2', u.nome || u.email), h('p.pequeno', 'Motivo da suspensão: ', u.motivo), h('blockquote', u.recurso),
-      h('div.acoes', decide(`/moderacao/recursos/${u.id}`, 'negar', 'Manter suspensão', 'secundario'),
-        decide(`/moderacao/recursos/${u.id}`, 'aceitar', 'Reativar conta', '')))));
+    status === 'aberta' && [h('h2', 'Recursos'),
+      recursos.length === 0 && h('p.pequeno', 'Nenhum recurso pendente.'),
+      recursos.map((u) => h('section.card', h('h2', u.nome || u.email), h('p.pequeno', 'Motivo da suspensão: ', u.motivo), h('blockquote', u.recurso),
+        h('div.acoes', decide(`/moderacao/recursos/${u.id}`, 'negar', 'Manter suspensão', 'secundario'),
+          decide(`/moderacao/recursos/${u.id}`, 'aceitar', 'Reativar conta', ''))))]);
+}
+
+async function moderacaoRegistro() {
+  const reg = await api.get('/moderacao/registro');
+  render(h('header.topo', h('a', { href: '#/moderacao', 'aria-label': 'Voltar' }, '←'), h('h1', 'Registro de decisões')),
+    h('p.pequeno', 'Tudo o que a moderação e a detecção automática decidiram. Nada aqui é apagado ou editado.'),
+    reg.length === 0 && h('p.pequeno', 'Nenhuma decisão ainda.'),
+    h('ul.registro', reg.map((l) => h('li.card',
+      h('p', h('strong', ACOES_REGISTRO[l.acao] || l.acao), ` · ${l.pessoa?.nome || '(conta apagada)'}`),
+      h('p.pequeno', `${new Date(l.em).toLocaleString('pt-BR')} · por ${l.quem}${l.dados?.no_prazo === false ? ' · fora do prazo' : ''}`),
+      l.motivo && h('blockquote', l.motivo)))));
 }
 
 // ---------- verificação de idade (ECA Digital) ----------

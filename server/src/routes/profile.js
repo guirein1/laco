@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { unlink, stat } from 'node:fs/promises';
+import { unlink, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { config } from '../config.js';
+import { dhash, findPhotoCopies, openReport } from '../moderation.js';
 import { photoUrl, refreshOnboarded } from '../profiles.js';
 import { consentPending, TERMS_VERSION } from '../privacy.js';
 import { ageFrom, fail, roundCoord } from '../util.js';
@@ -12,6 +13,7 @@ import { ageFrom, fail, roundCoord } from '../util.js';
 const GENDERS = ['mulher', 'homem', 'nao_binario'];
 const INTENTS = ['serio', 'casual', 'amizade', 'descobrindo'];
 const MAX_PHOTOS = 6;
+const FLAGGED_NOTICE = 'Esta foto pode ter nudez e ficou escondida até a moderação olhar (até 12 horas). Fotos de perfil não podem ter nudez.';
 
 export default async function profileRoutes(app) {
   const db = app.db;
@@ -20,7 +22,7 @@ export default async function profileRoutes(app) {
 
   app.get('/eu', { preHandler: app.requireUser }, async (req) => {
     const u = req.user;
-    const photos = (await db.query('SELECT id, filename FROM photos WHERE user_id = $1 ORDER BY position', [u.id])).rows;
+    const photos = (await db.query('SELECT id, filename, review FROM photos WHERE user_id = $1 ORDER BY position', [u.id])).rows;
     const answers = (await db.query('SELECT question_id, option, important FROM answers WHERE user_id = $1', [u.id])).rows;
     return {
       id: u.id,
@@ -50,7 +52,7 @@ export default async function profileRoutes(app) {
       idade_max: u.age_max,
       distancia_max_km: u.max_distance_km,
       discreto: u.discreet,
-      fotos: photos.map((p) => ({ id: p.id, url: photoUrl(p.filename) })),
+      fotos: photos.map((p) => ({ id: p.id, url: photoUrl(p.filename), em_analise: p.review === 'em_analise' })),
       respostas: answers.map((a) => ({ pergunta_id: a.question_id, opcao: a.option, importante: a.important })),
     };
   });
@@ -124,20 +126,39 @@ export default async function profileRoutes(app) {
     if (!file) fail(400, 'Envie uma imagem.');
     const input = await file.toBuffer();
     const filename = `${randomUUID()}.webp`;
+    let out;
     try {
       // Comprime (app leve para celular de entrada) e remove metadados,
       // inclusive a localização GPS que muitas fotos de celular carregam.
-      await sharp(input, { limitInputPixels: 50_000_000 })
+      out = await sharp(input, { limitInputPixels: 50_000_000 })
         .rotate()
         .resize({ width: 1080, height: 1350, fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 78 })
-        .toFile(path.join(config.uploadsDir, filename));
+        .toBuffer();
     } catch {
       fail(400, 'Não consegui ler essa imagem. Tente JPG, PNG ou WebP.');
     }
+    await writeFile(path.join(config.uploadsDir, filename), out);
+    const [score, hash] = await Promise.all([app.nudityScore(out, req.log), dhash(out)]);
+    const flagged = score !== null && score >= config.moderation.nudityThreshold;
     const { rows: [p] } = await db.query(
-      'INSERT INTO photos (user_id, position, filename) VALUES ($1, $2, $3) RETURNING id', [req.user.id, n, filename]);
+      `INSERT INTO photos (user_id, position, filename, review, nsfw_score, dhash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [req.user.id, n, filename, flagged ? 'em_analise' : 'ok', score, hash]);
+    if (flagged) {
+      await openReport(db, {
+        reported: req.user.id, reason: 'nudez_foto', photo: p.id,
+        details: `Detecção automática: possível nudez na foto de perfil (${Math.round(score * 100)}%). A foto está escondida até a decisão.`,
+      });
+    }
+    const copies = await findPhotoCopies(db, req.user.id, hash);
+    if (copies.length) {
+      await openReport(db, {
+        reported: req.user.id, reason: 'perfil_falso', photo: p.id,
+        details: `Detecção automática: a mesma foto aparece em ${copies.length} outra(s) conta(s): ${copies.join(', ')}.`,
+      });
+    }
     await refreshOnboarded(db, req.user.id);
+    if (flagged) return { id: p.id, url: photoUrl(filename), em_analise: true, aviso: FLAGGED_NOTICE };
     return { id: p.id, url: photoUrl(filename) };
   });
 
@@ -154,14 +175,16 @@ export default async function profileRoutes(app) {
     return { ok: true };
   });
 
-  // Fotos só para quem está logado e não foi bloqueado pelo dono da foto
+  // Fotos só para quem está logado e não foi bloqueado pelo dono da foto.
+  // Foto em análise: só o dono e a moderação veem.
   app.get('/fotos/:file', { preHandler: app.requireUser }, async (req, reply) => {
     const file = req.params.file;
     if (!/^[0-9a-f-]{36}\.webp$/.test(file)) fail(404, 'Não encontrado.');
     const { rows: [p] } = await db.query(
       `SELECT p.user_id FROM photos p WHERE p.filename = $1
-         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = p.user_id AND b.blocked_id = $2)`,
-      [file, req.user.id]);
+         AND ($3 OR p.user_id = $2 OR (p.review = 'ok'
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = p.user_id AND b.blocked_id = $2)))`,
+      [file, req.user.id, req.user.is_admin]);
     if (!p) fail(404, 'Não encontrado.');
     const full = path.join(config.uploadsDir, file);
     await stat(full).catch(() => fail(404, 'Não encontrado.'));

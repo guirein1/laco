@@ -99,7 +99,8 @@ test('moderação suspende com motivo; pessoa vê motivo e recorre', async () =>
   void adm;
   const fila = (await mod.get('/api/moderacao/denuncias')).json();
   assert.equal(fila.length, 1);
-  assert.equal(fila[0].prioridade, true);
+  assert.equal(fila[0].prioridade, 2);
+  assert.equal(fila[0].atrasada, false);
   assert.ok(fila[0].evidencias.some((e) => e.texto.includes('pix')));
 
   const semMotivo = await mod.post(`/api/moderacao/denuncias/${fila[0].id}`, { acao: 'suspender' });
