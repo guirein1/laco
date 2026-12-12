@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { publicAlgorithm } from '../matching.js';
 import { instanceNumbers } from '../metrics.js';
 import { pixCopiaECola } from '../pix.js';
+import { computePot, currentMonth, monthOf, publicPot } from '../pot.js';
 import { RETENTION, TERMS_VERSION } from '../privacy.js';
 
 function apoio() {
@@ -32,4 +33,6 @@ export default async function instanceRoutes(app) {
   }));
   app.get('/instancia/algoritmo', async () => publicAlgorithm());
   app.get('/instancia/numeros', async () => instanceNumbers(app.db));
+  // Contas da instância e pote de moderação, abertos sem login
+  app.get('/instancia/pote', async (req) => publicPot(await computePot(app.db, monthOf(req.query.mes) || currentMonth())));
 }

@@ -101,4 +101,12 @@ export const config = {
       heavyCases: Math.min(int(env.MOD_LIMITE_PESADOS_DIA, 30), 60),
     },
   },
+  // Pote de moderação. 'desligado' (padrão) ou 'simulacao': calcula e publica, sem pagar ninguém.
+  // Pagamento real fica de fora até haver parecer jurídico e contábil (docs/POTE_MODERACAO.md).
+  pot: {
+    mode: env.POTE_MODO === 'simulacao' ? 'simulacao' : 'desligado',
+    share: Math.min(Math.max(Number(env.POTE_FATIA || 0.7), 0), 1),
+    cap: Math.min(Math.max(Number(env.POTE_TETO || 0.25), 0.05), 1),
+    reserve: Math.min(Math.max(Number(env.POTE_RESERVA || 0.1), 0), 0.5),
+  },
 };
