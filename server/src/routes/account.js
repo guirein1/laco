@@ -52,6 +52,7 @@ export default async function accountRoutes(app) {
       sugestoes_recebidas: await q('SELECT target_id, day, reasons FROM suggestions WHERE user_id = $1 ORDER BY day DESC'),
       conversas: await q('SELECT id, user_a, user_b, created_at, closed_at FROM matches WHERE user_a = $1 OR user_b = $1'),
       mensagens_enviadas: await q('SELECT match_id, body, created_at FROM messages WHERE sender_id = $1'),
+      avisos: await q('SELECT kind AS tipo, body AS texto, created_at, seen_at FROM notices WHERE user_id = $1'),
       bloqueios: await q('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = $1'),
       planos_de_encontro: await q('SELECT p.match_id, p.place, p.starts_at, p.status, p.proposed_by = $1 AS proposto_por_mim FROM date_plans p JOIN matches m ON m.id = p.match_id WHERE m.user_a = $1 OR m.user_b = $1'),
       contatos_de_confianca: await q('SELECT match_id, other_name, place, starts_at, ends_at, contact_name, contact_email, checkin_at, checkout_at, alert_at, alert_reason, created_at FROM date_safety WHERE user_id = $1'),

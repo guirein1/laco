@@ -3,6 +3,7 @@
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
+import { sendMail } from '../mail.js';
 import { logDecision } from '../moderation.js';
 import { photoUrl, refreshOnboarded } from '../profiles.js';
 import { fail, uuid } from '../util.js';
@@ -75,6 +76,7 @@ export default async function adminRoutes(app) {
         if (p) await unlink(path.join(config.uploadsDir, p.filename)).catch(() => {});
       }
       if (r.reported_id) await refreshOnboarded(db, r.reported_id);
+      if (action === 'remover_foto' && r.reported_id) await notifyPhotoRemoved(app, r.reported_id, reason);
     }
     if (action === 'suspender' && r.reported_id) {
       await db.query(`UPDATE users SET status = 'suspended', suspended_reason = $2, appeal_text = NULL, appeal_at = NULL WHERE id = $1`,
@@ -134,4 +136,17 @@ export default async function adminRoutes(app) {
     await logDecision(db, { actor: req.user.id, action: `recurso_${action}`, target: id, reason });
     return { ok: true };
   });
+}
+
+// Quem teve a foto removida fica sabendo e vê o motivo: aviso no app, em tempo real e por e-mail.
+async function notifyPhotoRemoved(app, userId, reason) {
+  const { rows: [u] } = await app.db.query('SELECT email, onboarded FROM users WHERE id = $1', [userId]);
+  if (!u) return;
+  const body = `A moderação removeu uma das suas fotos. Motivo: ${reason}`
+    + (u.onboarded ? '' : ' Seu perfil fica fora das sugestões até você enviar outra foto.');
+  const { rows: [n] } = await app.db.query(
+    `INSERT INTO notices (user_id, kind, body) VALUES ($1, 'foto_removida', $2) RETURNING id, kind, body, created_at`, [userId, body]);
+  app.hub.send(userId, { tipo: 'aviso', aviso: { id: n.id, tipo: n.kind, texto: n.body, em: n.created_at } });
+  await sendMail({ to: u.email, subject: 'Laço: uma foto sua foi removida', text: `${body}\n\nAbra o app para ver o seu perfil.` })
+    .catch((err) => app.log.error(err, 'Falha ao avisar por e-mail'));
 }
