@@ -14,6 +14,14 @@ export const config = {
   // Em modo dev o código de login também aparece no log do servidor.
   devMode: env.LACO_DEV === '1',
   secureCookies: env.SECURE_COOKIES === '1',
+  // SMS só para confirmar telefone (veja src/sms.js)
+  sms: {
+    provider: env.SMS_PROVIDER || 'desligado',
+    webhookUrl: env.SMS_WEBHOOK_URL || '',
+    webhookToken: env.SMS_WEBHOOK_TOKEN || '',
+    // chave do HMAC que guarda o número (obrigatória com SMS ligado)
+    hashKey: env.PHONE_HASH_KEY || '',
+  },
   smtp: {
     host: env.SMTP_HOST || 'localhost',
     port: int(env.SMTP_PORT, 1025),

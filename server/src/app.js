@@ -20,6 +20,7 @@ import adminRoutes from './routes/admin.js';
 import instanceRoutes from './routes/instance.js';
 import encontroRoutes from './routes/encontro.js';
 import ageRoutes from './routes/age.js';
+import phoneRoutes from './routes/phone.js';
 import { nudityScore } from './moderation.js';
 
 export async function buildApp({ pool, logger = true, nudity = nudityScore } = {}) {
@@ -83,6 +84,7 @@ export async function buildApp({ pool, logger = true, nudity = nudityScore } = {
   await app.register(adminRoutes, { prefix: '/api' });
   await app.register(encontroRoutes, { prefix: '/api' });
   await app.register(ageRoutes, { prefix: '/api' });
+  await app.register(phoneRoutes, { prefix: '/api' });
 
   // Usado pelo healthcheck do Docker e pelo monitor: só responde ok se o banco também responde.
   app.get('/saude', async (req, reply) => {
