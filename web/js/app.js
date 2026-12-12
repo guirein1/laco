@@ -13,7 +13,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 const routes = {
   '': home, entrar: entrar, perfil: perfil, hoje: hoje, curtidas: curtidas,
   conversas: conversas, conversa: conversa, encontro: encontro, conta: conta, algoritmo: algoritmo, moderacao: moderacao,
-  verificacao: verificacao, verificacoes: verificacoes, consentimento: consentimento, moderar: moderar,
+  verificacao: verificacao, verificacoes: verificacoes, consentimento: consentimento, moderar: moderar, contas: contas,
 };
 
 async function route() {
@@ -21,10 +21,10 @@ async function route() {
   const view = routes[name] || home;
   currentView = { name, arg };
   try {
-    if (!['entrar', 'algoritmo', ''].includes(name)) await ensureMe();
+    if (!['entrar', 'algoritmo', 'contas', ''].includes(name)) await ensureMe();
     if (me?.status === 'suspended' && name !== 'conta') return suspensa();
     if (me?.consentimento_pendente && !['consentimento', 'conta', 'algoritmo', 'entrar'].includes(name)) return go('consentimento');
-    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name) && !(me.admin && ['moderacao', 'moderar'].includes(name))) return go('perfil');
+    if (me && !me.perfil_completo && !['perfil', 'conta', 'algoritmo', 'contas', 'entrar', 'consentimento'].includes(name) && !(me.admin && ['moderacao', 'moderar'].includes(name))) return go('perfil');
     if (me?.perfil_completo && !me.idade_verificada && !['verificacao', 'perfil', 'conta', 'algoritmo', 'entrar', 'consentimento'].includes(name)
       && !(me.admin && ['moderacao', 'verificacoes', 'moderar'].includes(name))) return go('verificacao');
     updateNav(name);
@@ -620,7 +620,35 @@ async function algoritmo() {
         h('dt', 'Denúncias decididas no prazo'), h('dd', num(u.denuncias_no_prazo_pct, '%', 'decisões')),
         h('dt', 'Mediana até a decisão'), h('dd', u.horas_ate_decisao_mediana == null ? num(null) : `${u.horas_ate_decisao_mediana} h`),
         h('dt', 'Denúncias na fila agora'), h('dd', String(n.denuncias_na_fila)))),
-      h('h3', 'O que não medimos'), h('ul', n.o_que_nao_medimos.map((t) => h('li', t)))));
+      h('h3', 'O que não medimos'), h('ul', n.o_que_nao_medimos.map((t) => h('li', t)))),
+    h('section.card', h('h2', 'Contas da instância'), h('p.pequeno', 'Quanto entrou, quanto custou e para onde foi.'),
+      h('a.botao.secundario', { href: '#/contas' }, 'Ver as contas')));
+}
+
+const reais = (c) => (c == null ? '-' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+
+// Painel público das contas e do pote de moderação: aberto sem login.
+async function contas(mes) {
+  const p = await api.get(`/instancia/pote${mes ? `?mes=${mes}` : ''}`);
+  const [y, m] = p.mes.split('-').map(Number);
+  const outro = (d) => { const x = new Date(Date.UTC(y, m - 1 + d, 1)); return x.toISOString().slice(0, 7); };
+  const nomeMes = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  render(h('header.topo', h('a', { href: '#/algoritmo', 'aria-label': 'Voltar' }, '←'), h('h1', 'Contas da instância')),
+    h('div.acoes', h('a.botao.secundario', { href: `#/contas/${outro(-1)}` }, '← Mês anterior'), h('strong', nomeMes),
+      h('a.botao.secundario', { href: `#/contas/${outro(1)}` }, 'Próximo mês →')),
+    h('section.card', h('div.ficha', h('dl',
+      h('dt', 'Entrou'), h('dd', reais(p.receita_centavos)),
+      h('dt', 'Custou'), h('dd', reais(p.custos_centavos)),
+      h('dt', 'Fundo de reserva'), h('dd', reais(p.reserva_centavos)),
+      p.pote_centavos != null && [h('dt', `Pote de moderação (${Math.round(p.fatia * 100)}% do que sobra)`), h('dd', reais(p.pote_centavos))]))),
+    p.por_categoria.length > 0 && h('section.card', h('h2', 'Por categoria'),
+      h('ul', p.por_categoria.map((c) => h('li', `${c.tipo === 'custo' ? 'Custo' : 'Receita'}: ${c.categoria}, ${reais(c.total_centavos)}`)))),
+    p.faixas && h('section.card', h('h2', 'Como o pote seria dividido'),
+      h('p.pequeno', `${p.moderadores_com_parte} pessoa(s) da moderação. Ninguém leva mais de ${Math.round(p.teto * 100)}% do pote; o que passa disso volta para a reserva.`),
+      h('ul', p.faixas.map((f) => h('li', `${f.faixa}: ${f.pessoas} pessoa(s)`)))),
+    h('section.card', h('h2', 'Moderação neste mês'),
+      h('p', `${p.casos.decididos_pela_comunidade} caso(s) decididos pela dupla checagem, ${p.casos.foram_para_desempate} com desempate.`),
+      h('p.pequeno', p.aviso)));
 }
 
 const ACOES_REGISTRO = {
@@ -629,6 +657,7 @@ const ACOES_REGISTRO = {
   moderador_aprovado: 'Aprovou moderador', moderador_recusado: 'Recusou candidatura', moderador_apoiado: 'Apoiou candidatura',
   moderador_nivel: 'Mudou nível de moderador', moderador_removido: 'Removeu moderador', termo_confidencialidade: 'Assinou termo de confidencialidade',
   gabarito_criado: 'Criou caso de gabarito', gabarito_retirado: 'Retirou caso de gabarito',
+  conta_lancada: 'Lançou conta', conta_apagada: 'Apagou lançamento',
 };
 
 async function moderacao(status = 'aberta') {
@@ -715,9 +744,11 @@ async function moderar(sub) {
       h('p.pequeno', 'Cada caso é visto por duas pessoas sorteadas, que não sabem o voto uma da outra. Alguns casos já foram decididos e servem para medir a precisão.'),
       eu.uso && h('p.pequeno', `Hoje: ${eu.uso.hoje_min} de ${eu.uso.limites.dayMinutes} min · ${eu.uso.hoje_casos} de ${eu.uso.limites.dayCases} casos. `
         + `Semana: ${Math.round(eu.uso.semana_min / 6) / 10} de ${eu.uso.limites.weekMinutes / 60} h em ${eu.uso.dias_semana} de ${eu.uso.limites.weekDays} dias.`),
+      eu.pote && h('p.pequeno', `Pote de ${eu.pote.mes} (simulação): ${reais(eu.pote.pote_centavos)}. Sua parte prevista: ${reais(eu.pote.parte_prevista_centavos)}`
+        + `${eu.pote.precisao_provisoria ? ' (precisão ainda provisória)' : ''}. Por enquanto a moderação é voluntária e ninguém é pago.`),
       eu.pausado ? h('p', 'Sua moderação está pausada.') : h('a.botao', { href: '#/moderar/caso' }, eu.treinado ? 'Pegar próximo caso' : 'Começar o treino'),
       pausaBtn(eu.pausado)),
-    !eu.termo_assinado_em && h('section.card', h('h2', 'Termo de confidencialidade'), h('p.pequeno', eu.termo),
+    !eu.termo_assinado_em && !eu.gestor && h('section.card', h('h2', 'Termo de confidencialidade'), h('p.pequeno', eu.termo),
       h('p.pequeno', 'Obrigatório para o nível de confiança máxima (documentos e recursos).'), assinar),
     eu.nivel >= 2 && [h('h2', 'Candidaturas'),
       cands.length === 0 && h('p.pequeno', 'Nenhuma candidatura pendente.'),
@@ -730,6 +761,7 @@ async function moderar(sub) {
           eu.nivel >= 3 && h('button.secundario', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'apoiar', caminho: 'entrevista' }), 'Aprovada.') }, 'Fiz a entrevista'),
           eu.gestor && h('button.perigo', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'recusar', motivo: window.prompt('Motivo da recusa (a pessoa vai ler):') }), 'Recusada.') }, 'Recusar'),
           eu.gestor && h('button', { onclick: acao(`/moderacao/candidaturas/${c.id}`, () => ({ acao: 'aprovar' }), 'Aprovada.') }, 'Aprovar'))))],
+    eu.gestor && await contasGestor(),
     eu.gestor && [h('h2', 'Moderadores'),
       mods.length === 0 && h('p.pequeno', 'Ninguém ainda.'),
       mods.map((m) => {
@@ -743,6 +775,26 @@ async function moderar(sub) {
         return h('section.card', h('h2', m.nome || m.email), h('p.pequeno', `${m.nivel_nome} desde ${new Date(m.desde).toLocaleDateString('pt-BR')}${m.termo_assinado ? ' · termo assinado' : ''}`),
           h('div.acoes', nivel, salvar));
       })]);
+}
+
+// Gestor lança receitas e custos do mês. Tudo aparece no painel público.
+async function contasGestor() {
+  const c = await api.get('/moderacao/contas');
+  const tipo = h('select', { 'aria-label': 'Tipo' }, h('option', { value: 'custo' }, 'Custo'), h('option', { value: 'receita' }, 'Receita'));
+  const cat = h('select', { 'aria-label': 'Categoria' });
+  const fillCat = () => cat.replaceChildren(...Object.entries(c.categorias[tipo.value]).map(([k, v]) => h('option', { value: k }, v)));
+  tipo.onchange = fillCat; fillCat();
+  const desc = h('input', { maxLength: 200, placeholder: 'Descrição (por exemplo, energia do servidor)', 'aria-label': 'Descrição' });
+  const valor = h('input', { inputMode: 'decimal', placeholder: 'Valor em R$', 'aria-label': 'Valor em reais' });
+  const add = h('button', 'Lançar');
+  add.onclick = busy(add, async () => {
+    await api.post('/moderacao/contas', { mes: c.mes, tipo: tipo.value, categoria: cat.value, descricao: desc.value, valor: valor.value });
+    toast('Lançado.'); moderar();
+  });
+  return h('section.card', h('h2', `Contas de ${c.mes}`), h('p.pequeno', 'Tudo o que você lança aqui aparece no painel público, com categoria e valor.'),
+    h('ul', c.lancamentos.map((e) => h('li', `${e.tipo === 'custo' ? '−' : '+'} ${reais(e.valor_centavos)} · ${c.categorias[e.tipo][e.categoria]} · ${e.descricao} `,
+      h('button.link', { onclick: async () => { if (!window.confirm('Apagar este lançamento?')) return; await api.del(`/moderacao/contas/${e.id}`); moderar(); } }, 'apagar')))),
+    h('div.linha', tipo, cat), desc, valor, add, h('p', h('a', { href: '#/contas' }, 'Ver o painel público')));
 }
 
 function pausaBtn(pausado) {

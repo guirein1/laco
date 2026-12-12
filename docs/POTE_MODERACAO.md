@@ -11,7 +11,7 @@ O pote é um complemento, não uma renda. Por enquanto a moderação comunitári
 | 1 | Candidatura, aprovação (gestor, indicação de dois moderadores ou entrevista) e níveis de confiança | Feita |
 | 2 | Dupla checagem cega com sorteio, desempate por nível 3 e casos de gabarito | Feita |
 | 3 | Limites de tempo e pausa | Feita |
-| 4 | Cálculo do pote e painel público das contas, sem pagamento | A fazer |
+| 4 | Cálculo do pote e painel público das contas, sem pagamento | Feita |
 
 ## Candidatura e níveis
 
@@ -51,7 +51,12 @@ Humanos dos dois lados: ao bater um limite, a fila para de entregar casos, entã
 - Quem modera pode pausar quando quiser, sem justificativa e sem perder o nível. Pausar devolve o caso aberto para a fila.
 - Depois de um caso urgente (ameaça, violência, menor de idade), o app sugere uma pausa.
 
-## Regras que valem para as próximas fases
+## Pote e contas públicas
 
-- Pote: `P = f × (receita − custos − reserva)`, pontos `S = √volume × precisão²`, parte `min(P × S / ΣS, teto)`. Precisão abaixo de 80% não participa. Sobra do teto volta para a reserva.
-- Em instâncias self-host o pote vem desligado, e quem paga e responde por vínculo, impostos e LGPD é o gestor da instância.
+- O gestor lança receitas (apoio por Pix, assinaturas, outras) e custos (servidor, manutenção, equipamento, impostos, outros) de cada mês no painel de moderação. Cada lançamento vai para o registro de decisões.
+- `GET /api/instancia/pote?mes=AAAA-MM` e a tela "Contas da instância" (em "Como escolhemos") mostram, sem login: quanto entrou, quanto custou por categoria, o fundo de reserva e quantos casos a dupla checagem decidiu.
+- `POTE_MODO=simulacao` liga o cálculo do pote. O padrão é `desligado`, e não existe modo de pagamento: o app não movimenta dinheiro.
+- Cálculo: reserva = `POTE_RESERVA` (padrão 10%) do líquido; pote = `POTE_FATIA` (padrão 70%) do líquido menos a reserva, nunca negativo; pontos `S = √volume × precisão²`; parte `min(pote × S / ΣS, POTE_TETO × pote)` (teto padrão 25%). A sobra do teto volta para a reserva, não para quem trabalhou mais.
+- Precisão do mês abaixo de 80% não participa. Com menos de 5 casos julgados no mês a precisão é provisória e vale 90%.
+- O painel público mostra o pote e quantas pessoas cairiam em cada faixa de valor, sem nomes. Cada moderador vê a própria parte prevista no painel de moderação.
+- Em instâncias self-host o pote vem desligado, e quem decide pagar, e responde por vínculo, impostos e LGPD, é o gestor da instância.

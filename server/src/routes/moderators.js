@@ -4,6 +4,7 @@
 import { config } from '../config.js';
 import { castVote, createGold, modStats, nextCase, usage } from '../community.js';
 import { logDecision } from '../moderation.js';
+import { COST_CATEGORIES, INCOME_CATEGORIES, computePot, currentMonth, monthOf } from '../pot.js';
 import { fail, uuid } from '../util.js';
 
 export const LEVELS = { 0: 'Sem acesso', 1: 'Aprendiz', 2: 'Moderador', 3: 'Confiança máxima' };
@@ -47,6 +48,17 @@ async function approve(db, applicationId, path, actor, note) {
   await logDecision(db, { actor, action: 'moderador_aprovado', target: a.user_id, reason: note, data: { caminho: path } });
 }
 
+// Minha parte prevista no mês corrente (simulação)
+async function myPot(db, userId) {
+  const p = await computePot(db, currentMonth());
+  const m = p.moderadores.find((x) => x.id === userId);
+  return {
+    mes: p.mes, pote_centavos: p.pote_centavos,
+    pontos: m ? Math.round(m.pontos * 100) / 100 : 0, precisao: m?.precisao ?? null, precisao_provisoria: m?.provisoria ?? true,
+    parte_prevista_centavos: m?.parte_centavos ?? 0,
+  };
+}
+
 export default async function moderatorRoutes(app) {
   const db = app.db;
   const requireGestor = [app.requireUser, app.requireAdmin];
@@ -73,6 +85,7 @@ export default async function moderatorRoutes(app) {
       estatisticas: modLevel(u) > 0 ? await modStats(db, u.id) : null,
       pausado: Boolean(u.mod_paused_at),
       uso: modLevel(u) > 0 ? await usage(db, u.id) : null,
+      pote: modLevel(u) > 0 && config.pot.mode === 'simulacao' ? await myPot(db, u.id) : null,
       candidatura: c ? { status: c.status, em: c.created_at, motivo: c.status === 'recusada' ? c.decision_note : null } : null,
       pode_se_candidatar: !why,
       motivo: why,
@@ -190,6 +203,42 @@ export default async function moderatorRoutes(app) {
     const { rowCount } = await db.query('UPDATE mod_gold SET active = false WHERE id = $1 AND active', [uuid(req.params.id, 'Gabarito')]);
     if (!rowCount) fail(404, 'Gabarito não encontrado.');
     await logDecision(db, { actor: req.user.id, action: 'gabarito_retirado', data: { gabarito: req.params.id } });
+    return { ok: true };
+  });
+
+  // Contas da instância: o gestor lança receitas e custos do mês; o painel público mostra tudo.
+  app.get('/moderacao/contas', { preHandler: requireGestor }, async (req) => {
+    const month = monthOf(req.query.mes) || currentMonth();
+    const { rows } = await db.query(
+      `SELECT id, kind, category, description, amount_cents, created_at FROM pot_entries WHERE month = $1 ORDER BY kind, created_at`, [`${month}-01`]);
+    return {
+      mes: month,
+      categorias: { custo: COST_CATEGORIES, receita: INCOME_CATEGORIES },
+      lancamentos: rows.map((e) => ({ id: e.id, tipo: e.kind, categoria: e.category, descricao: e.description, valor_centavos: Number(e.amount_cents), em: e.created_at })),
+    };
+  });
+
+  app.post('/moderacao/contas', { preHandler: requireGestor }, async (req) => {
+    const { mes, tipo, categoria } = req.body || {};
+    const month = monthOf(mes);
+    const description = String(req.body?.descricao || '').trim();
+    const cents = Math.round(Number(String(req.body?.valor ?? '').replace(',', '.')) * 100);
+    if (!month) fail(400, 'Mês inválido (use AAAA-MM).');
+    if (!['receita', 'custo'].includes(tipo)) fail(400, 'Tipo inválido.');
+    if (!(tipo === 'custo' ? COST_CATEGORIES : INCOME_CATEGORIES)[categoria]) fail(400, 'Categoria inválida.');
+    if (description.length < 3 || description.length > 200) fail(400, 'Descreva o lançamento.');
+    if (!Number.isFinite(cents) || cents <= 0 || cents > 1e10) fail(400, 'Valor inválido.');
+    const { rows: [e] } = await db.query(
+      `INSERT INTO pot_entries (month, kind, category, description, amount_cents, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [`${month}-01`, tipo, categoria, description, cents, req.user.id]);
+    await logDecision(db, { actor: req.user.id, action: 'conta_lancada', data: { mes: month, tipo, categoria, descricao: description, valor_centavos: cents } });
+    return { ok: true, id: e.id };
+  });
+
+  app.delete('/moderacao/contas/:id', { preHandler: requireGestor }, async (req) => {
+    const { rows: [e] } = await db.query('DELETE FROM pot_entries WHERE id = $1 RETURNING *', [uuid(req.params.id, 'Lançamento')]);
+    if (!e) fail(404, 'Lançamento não encontrado.');
+    await logDecision(db, { actor: req.user.id, action: 'conta_apagada', data: { tipo: e.kind, descricao: e.description, valor_centavos: Number(e.amount_cents) } });
     return { ok: true };
   });
 
